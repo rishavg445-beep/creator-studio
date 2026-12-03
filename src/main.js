@@ -4,46 +4,46 @@ document.querySelector('#app').innerHTML = `
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Creator Studio home"><span class="brand-mark">✦</span><span>Creator Studio</span></a>
-      <span class="status"><i></i> Open-source project</span>
+      <span class="status"><i></i> Free · Open source</span>
     </header>
 
     <section class="hero">
-      <p class="eyebrow">YOUR PERSONAL VIDEO WORKSHOP</p>
-      <h1>From an idea<br><span>to a finished video.</span></h1>
-      <p class="intro">Research, plan, narrate, design and assemble videos in one simple place. Built to work in your phone's browser.</p>
+      <p class="eyebrow">AI VIDEO STUDIO</p>
+      <h1>Your idea.<br><span>Your next video.</span></h1>
+      <p class="intro">Research to video, in one place.</p>
     </section>
 
     <section class="workspace" aria-labelledby="start-title">
       <div class="section-head">
-        <div><p class="eyebrow">START A PROJECT</p><h2 id="start-title">What should we create?</h2></div>
+        <div><p class="eyebrow">NEW PROJECT</p><h2 id="start-title">Start creating</h2></div>
         <span class="step">01 / 04</span>
       </div>
-      <label for="topic">Your video topic or idea</label>
-      <textarea id="topic" rows="4" placeholder="Example: Why are electric vehicles becoming popular in India?\n\nYou can write in simple English or Hindi."></textarea>
+      <label for="topic">What's your video about?</label>
+      <textarea id="topic" rows="3" placeholder="Enter a topic or paste an idea…"></textarea>
       <div class="controls">
         <div class="field">
-          <label for="format">Video format</label>
-          <select id="format"><option value="short">YouTube Short / Instagram Reel (9:16)</option><option value="youtube">YouTube video (16:9)</option><option value="square">Square video (1:1)</option></select>
+          <label for="format">Format</label>
+          <select id="format"><option value="short">Short / Reel · 9:16</option><option value="youtube">YouTube · 16:9</option><option value="square">Square · 1:1</option></select>
         </div>
         <div class="field">
           <label for="language">Language</label>
           <select id="language"><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select>
         </div>
       </div>
-      <button id="start" type="button">Create my video plan <span>→</span></button>
-      <p id="notice" class="notice" role="status">The production workflow is being built in stages. Your topic stays in this browser until you choose to export or share it.</p>
+      <button id="start" type="button">Create video plan <span>→</span></button>
+      <p id="notice" class="notice" role="status">Your idea is saved on this device.</p>
     </section>
 
     <section class="pipeline">
-      <p class="eyebrow">THE WORKFLOW</p>
+      <p class="eyebrow">FOUR SIMPLE STEPS</p>
       <div class="pipeline-grid">
-        <article><b>01</b><h3>Research</h3><p>Find useful facts and show where they came from.</p></article>
-        <article><b>02</b><h3>Story & script</h3><p>Build a strong opening, clear scenes and narration.</p></article>
-        <article><b>03</b><h3>Visual production</h3><p>Create graphics, captions, voice and scene layouts.</p></article>
-        <article><b>04</b><h3>Export video</h3><p>Preview the result and save an MP4 to your phone.</p></article>
+        <article><b>01</b><h3>Research</h3><p>Find facts & sources.</p></article>
+        <article><b>02</b><h3>Write</h3><p>Build your video story.</p></article>
+        <article><b>03</b><h3>Create</h3><p>Voice, visuals & captions.</p></article>
+        <article><b>04</b><h3>Export</h3><p>Save your finished video.</p></article>
       </div>
     </section>
-    <footer>Free to use · Open source · No Vercel account required</footer>
+    <footer>Free · Open source · No extra account</footer>
   </main>
 `
 
@@ -55,9 +55,9 @@ try {
 } catch {}
 document.querySelector('#start').addEventListener('click', () => {
   if (!topic.value.trim()) {
-    notice.textContent = 'Please enter a topic first. For example: “The history of Gwalior Fort”.'
+    notice.textContent = 'Enter a topic to get started.'
     topic.focus()
     return
   }
-  notice.textContent = 'Your idea is saved in this browser. Research, script generation and video export are the next production modules; this starter screen does not pretend they are ready yet.'
+  notice.textContent = 'Your idea is saved. The research and video-generation features are still being built.'
 })
