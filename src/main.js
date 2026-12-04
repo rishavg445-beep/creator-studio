@@ -14,56 +14,28 @@ function plain(s=''){return String(s).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'
 function short(s,n=300){s=plain(s);return s.length>n?s.slice(0,n).replace(/\s+\S*$/,'')+'…':s}
 function setMode(m){mode=m;$('#mode-auto').classList.toggle('active',m==='auto');$('#mode-own').classList.toggle('active',m==='own');$('#idea-panel').classList.toggle('hidden',m!=='auto');$('#topic-panel').classList.toggle('hidden',m!=='own')}
 $('#mode-auto').onclick=()=>setMode('auto');$('#mode-own').onclick=()=>setMode('own')
-async function discover(){
+function discover(){
  const b=$('#discover'),out=$('#ideas'),note=$('#ideas-status');
- b.disabled=true;b.textContent='Finding ideas…';note.textContent='Checking popular Hindi and English topics…';out.innerHTML='';
- const fallback=[
-  {title:'Why India uses UPI so widely',views:0,project:'starter'},
-  {title:'How Chandrayaan changed India’s space journey',views:0,project:'starter'},
-  {title:'The story behind India’s railway network',views:0,project:'starter'},
-  {title:'Why do we dream?',views:0,project:'starter'},
-  {title:'How AI is changing everyday life',views:0,project:'starter'},
-  {title:'Unusual places in India you should know',views:0,project:'starter'},
-  {title:'The science behind monsoon rains',views:0,project:'starter'},
-  {title:'How a simple invention changed the world',views:0,project:'starter'}
+ const suggestions=[
+  ['भारत में UPI इतना लोकप्रिय क्यों है?','Why is UPI so popular in India?','Technology'],
+  ['चंद्रयान की पूरी कहानी','The story of Chandrayaan','Space'],
+  ['भारत की सबसे अनोखी जगहें','Unusual places in India','Travel'],
+  ['हम सपने क्यों देखते हैं?','Why do we dream?','Science'],
+  ['AI हमारी जिंदगी कैसे बदल रहा है?','How AI is changing daily life','Technology'],
+  ['भारतीय रेलवे का अनोखा इतिहास','The unusual history of Indian Railways','History'],
+  ['मानसून और बारिश का विज्ञान','The science of monsoon','Science'],
+  ['दुनिया के अनसुलझे रहस्य','Unsolved mysteries of the world','Mystery']
  ];
- try{
-  const projects=['hi.wikipedia.org','en.wikipedia.org'];
-  const results=await Promise.allSettled(projects.map(async project=>{
-   const q=new URLSearchParams({action:'query',list:'mostviewed',pvimlimit:'30',format:'json',origin:'*'});
-   const response=await fetch('https://'+project+'/w/api.php?'+q.toString(),{headers:{'Accept':'application/json'}});
-   if(!response.ok)throw Error(project+' returned HTTP '+response.status);
-   const data=await response.json();
-   if(data.error)throw Error(data.error.info||'Wikipedia API error');
-   return {project,items:data.query?.mostviewed||[]};
-  }));
-  let all=[],seen=new Set();
-  results.forEach(result=>{
-   if(result.status!=='fulfilled')return;
-   result.value.items.forEach(item=>{
-    const title=(item.title||'').replace(/_/g,' ').trim();
-    if(!title||title==='Main Page'||title.includes(':')||seen.has(title.toLowerCase()))return;
-    seen.add(title.toLowerCase());
-    all.push({title,views:Number(item.count||item.views||0),project:result.value.project});
-   });
-  });
-  all.sort((a,b)=>b.views-a.views);
-  const selected=all.slice(0,12);
-  if(selected.length){
-   out.innerHTML=selected.map((x,i)=>'<button class="idea-card" data-topic="'+esc(x.title)+'"><b>0'+(i+1)+'</b><strong>'+esc(x.title)+'</strong><small>'+(x.views?x.views.toLocaleString()+' page views · ':'')+(x.project.startsWith('hi')?'Hindi':'English')+' Wikipedia</small></button>').join('');
-   note.textContent='Based on popular Wikipedia pages. This is an idea signal, not a YouTube trend ranking.';
-  }else{
-   out.innerHTML=fallback.map((x,i)=>'<button class="idea-card" data-topic="'+esc(x.title)+'"><b>0'+(i+1)+'</b><strong>'+esc(x.title)+'</strong><small>Starter idea · not live trend data</small></button>').join('');
-   note.textContent='Live topic data is temporarily unavailable. Here are starter ideas instead.';
-  }
-  out.querySelectorAll('[data-topic]').forEach(el=>el.onclick=()=>{
-   topic.value=el.dataset.topic;setMode('own');status.textContent='Topic selected. Tap Research this topic.';topic.focus();
-  });
- }catch(error){
-  out.innerHTML=fallback.map((x,i)=>'<button class="idea-card" data-topic="'+esc(x.title)+'"><b>0'+(i+1)+'</b><strong>'+esc(x.title)+'</strong><small>Starter idea · not live trend data</small></button>').join('');
-  out.querySelectorAll('[data-topic]').forEach(el=>el.onclick=()=>{topic.value=el.dataset.topic;setMode('own');status.textContent='Topic selected. Tap Research this topic.';topic.focus()});
-  note.textContent='Live topic service is unavailable right now. You can still choose one of these ideas or enter your own topic.';
- }finally{b.disabled=false;b.textContent='Refresh topic ideas ↗'}
+ b.disabled=true;b.textContent='Ideas ready';
+ out.innerHTML=suggestions.map((item,i)=>{
+  const title=$('#language').value==='hi'?item[0]:item[1];
+  return '<button class="idea-card" data-topic="'+esc(title)+'"><b>0'+(i+1)+' · '+esc(item[2])+'</b><strong>'+esc(title)+'</strong><small>Ready-to-use topic idea</small></button>';
+ }).join('');
+ out.querySelectorAll('[data-topic]').forEach(el=>el.onclick=()=>{
+  topic.value=el.dataset.topic;setMode('own');status.textContent='Topic selected. Tap Research this topic.';topic.focus();
+ });
+ note.textContent='These starter ideas are built into Creator Studio. No topic API or internet request is needed.';
+ b.disabled=false;
 }
 $('#discover').onclick=discover
 function makeScenes(t,lang){const a=sources[0]?.extract||'',b=sources[1]?.extract||'';if(lang==='hi')return [{title:t,text:t+' की कहानी में ऐसा क्या है जो आपको जानना चाहिए?'},{title:'शुरुआत समझिए',text:short(a)},{title:'एक और जरूरी बात',text:short(b||a.slice(200))},{title:'यह क्यों मायने रखता है?',text:'यह बात क्यों महत्वपूर्ण है? इसे अपनी जिंदगी और आसपास की दुनिया से जोड़कर देखिए।'},{title:'आखिरी बात',text:'यह थी '+t+' की छोटी-सी कहानी। अधिक जानकारी के लिए स्रोत देखें।'}];if(lang==='hinglish')return [{title:t,text:t+' ki story mein aisa kya hai jo aapko jaan-na chahiye?'},{title:'The basics',text:short(a)},{title:'One more thing',text:short(b||a.slice(200))},{title:'Why it matters',text:'Yeh baat real life mein kyun important hai?'},{title:'Takeaway',text:'Yeh thi '+t+' ki short story. Sources check karein.'}];return [{title:t,text:'There is more to '+t+' than most people realise.'},{title:'The background',text:short(a)},{title:'A second angle',text:short(b||a.slice(200))},{title:'Why it matters',text:'What does this change, and who does it affect?'},{title:'The takeaway',text:'That is the short story of '+t+'. Check the sources for more detail.'}]}
