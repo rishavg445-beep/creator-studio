@@ -45,3 +45,19 @@ Do not call the product a complete MP4 editor until all of these are tested on a
 - Failed renders can be retried without duplicate charges.
 - Source/asset credits are included.
 - Uploaded files can be deleted and retention is documented.
+
+## Optional cloud MP4 renderer
+
+A Cloudflare Worker gateway is included under `worker/`. It keeps the Shotstack API key server-side and exposes signed media upload, source status, render creation and render status routes. The editor can use it to upload video/photo/audio files, build a timeline edit, and retrieve an MP4.
+
+To activate it:
+1. Create a Shotstack account and review its current pricing, free sandbox limits and data-processing terms. Use the stage key for testing.
+2. Deploy `worker/` as a Cloudflare Worker using its `wrangler.toml`.
+3. Configure the Worker secrets `SHOTSTACK_API_KEY` and `APP_ACCESS_TOKEN`.
+4. Keep `SHOTSTACK_ENV=stage` initially and set `ALLOWED_ORIGIN` to the exact Creator Studio origin.
+5. In Creator Studio, enter the Worker URL and the app access token in Cloud MP4 export.
+6. Test with non-sensitive sample media first. Shotstack's Ingest API source files are publicly accessible to anyone with their direct URL until deleted; the app asks for confirmation and attempts to delete uploaded sources after a successful render.
+
+The app access token is visible to the person using their own browser. This Worker is a personal/private deployment starter, not a public multi-user authentication system. Before launching a public service, add proper user authentication, rate limits, per-user quotas, abuse protection, and private asset storage.
+
+The Worker does not make Shotstack free or remove its service dependency. The local editor and microphone recording continue to work without it; cloud MP4 export is optional.

@@ -53,6 +53,14 @@ host.innerHTML = `
     <select id="me-format" aria-label="Video aspect ratio"><option value="9:16">Vertical · 9:16</option><option value="16:9">Landscape · 16:9</option><option value="1:1">Square · 1:1</option></select>
   </div>
   <div class="me-export-row"><button id="me-save" type="button">Export edit plan ↓</button><span id="me-message" role="status">Project stays in this browser session until you export it.</span></div>
+  <div class="me-cloud-panel">
+    <div><b>Cloud MP4 export</b><small>Connect your private render gateway to export the full timeline as MP4.</small></div>
+    <label>Render gateway URL<input id="me-worker-url" type="url" placeholder="https://your-worker.workers.dev"></label>
+    <label>Private access token<input id="me-worker-token" type="password" autocomplete="off" placeholder="Your gateway token"></label>
+    <button id="me-cloud-render" type="button">Render timeline to MP4</button>
+    <p id="me-cloud-status" role="status">Requires a deployed Cloudflare Worker and a Shotstack API key. Cloud uploads are visible to anyone with their direct asset URL until deleted.</p>
+    <a id="me-cloud-download" class="me-cloud-download" hidden target="_blank" rel="noopener">Open finished MP4</a>
+  </div>
   <p class="me-disclaimer">Stage 1: clip ordering, trim points, captions and storyboard import work in your browser. Final MP4 rendering, multi-track audio mixing and cloud project saving are Stage 2—not enabled yet.</p>
 `
 const app = document.querySelector('#app')
@@ -174,7 +182,7 @@ $('#me-files').addEventListener('change', async event => {
     const duration = await getMediaDuration(file)
     const url = URL.createObjectURL(file)
     objectUrls.push(url)
-    addClip({ name: file.name, kind, duration, trimEnd: Math.max(.5, duration), url, fileName: file.name, mimeType: file.type, size: file.size })
+    addClip({ name: file.name, kind, duration, trimEnd: Math.max(.5, duration), url, file, fileName: file.name, mimeType: file.type, size: file.size })
   }
   showMessage(files.length + ' file(s) added. Select any timeline clip to adjust it.')
   event.target.value = ''
@@ -220,7 +228,8 @@ $('#me-voice-record').addEventListener('click', async () => {
         audio.onloadedmetadata = () => resolve(Number.isFinite(audio.duration) ? audio.duration : 5)
         audio.onerror = () => resolve(5)
       })
-      addClip({ name: 'Recorded voiceover', kind: 'audio', duration, trimEnd: Math.max(.5, duration), url, fileName: 'creator-studio-voiceover.' + (blob.type.includes('mp4') ? 'm4a' : 'webm'), mimeType: blob.type, size: blob.size })
+      const voiceFile = new File([blob], 'creator-studio-voiceover.' + (blob.type.includes('mp4') ? 'm4a' : 'webm'), { type: blob.type })
+      addClip({ name: 'Recorded voiceover', kind: 'audio', duration, trimEnd: Math.max(.5, duration), url, file: voiceFile, fileName: voiceFile.name, mimeType: blob.type, size: blob.size })
       window.dispatchEvent(new CustomEvent('creator:voiceover-ready', { detail: { blob, mimeType: blob.type } }))
       button.textContent = '● Record voiceover'
       $('#me-voice-status').textContent = 'Voiceover recorded (' + formatTime(duration) + '). It has been added to your timeline and attached to the storyboard export.'
@@ -318,6 +327,145 @@ $('#me-save').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
   showMessage('Edit plan downloaded. Keep your original media files too; this plan stores their edit settings, not the files.')
 })
+
+
+const cloudUrl = $('#me-worker-url')
+const cloudToken = $('#me-worker-token')
+const cloudStatus = $('#me-cloud-status')
+const cloudDownload = $('#me-cloud-download')
+cloudUrl.value = sessionStorage.getItem('creator-studio-worker-url') || ''
+cloudToken.value = sessionStorage.getItem('creator-studio-worker-token') || ''
+cloudUrl.addEventListener('change', () => sessionStorage.setItem('creator-studio-worker-url', cloudUrl.value.trim()))
+cloudToken.addEventListener('change', () => sessionStorage.setItem('creator-studio-worker-token', cloudToken.value.trim()))
+
+async function gateway(path, options = {}) {
+  const base = cloudUrl.value.trim().replace(/\/+$/, '')
+  const token = cloudToken.value.trim()
+  if (!base || !token) throw new Error('Enter your Worker URL and access token first.')
+  const response = await fetch(base + path, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token }
+  })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.error || 'Render gateway request failed (' + response.status + ').')
+  return body
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+function shotstackData(body) { return body?.data || body }
+async function uploadForRender(clip, sourceIds) {
+  if (!clip.file) throw new Error('The original file for "' + clip.name + '" is no longer available. Re-upload it and retry.')
+  cloudStatus.textContent = 'Preparing upload: ' + clip.name
+  const init = await gateway('/api/ingest/upload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: clip.file.name })
+  })
+  const data = shotstackData(init)
+  const id = data.id || data.attributes?.id
+  const signedUrl = data.attributes?.url
+  if (!id || !signedUrl) throw new Error('The media service did not return an upload URL.')
+  const put = await fetch(signedUrl, { method: 'PUT', body: clip.file, headers: clip.file.type ? { 'Content-Type': clip.file.type } : {} })
+  if (!put.ok) throw new Error('Upload failed for ' + clip.name + ' (' + put.status + ').')
+  sourceIds.push(id)
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const source = shotstackData(await gateway('/api/ingest/sources/' + encodeURIComponent(id)))
+    const attributes = source.attributes || source
+    if (attributes.status === 'ready' && attributes.url) return attributes.url
+    if (attributes.status === 'failed' || attributes.status === 'deleted') throw new Error('Media processing failed for ' + clip.name + '.')
+    cloudStatus.textContent = 'Processing media: ' + clip.name + ' (' + (attributes.status || 'waiting') + ')'
+    await wait(2000)
+  }
+  throw new Error('Timed out while preparing ' + clip.name + '.')
+}
+
+function htmlTextAsset(text, ratio) {
+  const vertical = ratio === '9:16'
+  const width = vertical ? 1080 : 1920
+  const height = vertical ? 1920 : ratio === '1:1' ? 1080 : 1080
+  const escaped = String(text || '').replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]))
+  return {
+    type: 'html',
+    html: '<div class="caption">' + escaped + '</div>',
+    css: '.caption{box-sizing:border-box;width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:9%;text-align:center;color:#fff;font-family:Arial,sans-serif;font-size:5vw;font-weight:800;line-height:1.15;text-shadow:0 3px 12px #000;background:linear-gradient(transparent,rgba(0,0,0,.55));}',
+    width,
+    height
+  }
+}
+
+$('#me-cloud-render').addEventListener('click', async () => {
+  const button = $('#me-cloud-render')
+  if (!clips.length) { cloudStatus.textContent = 'Add at least one clip before rendering.'; return }
+  if (!cloudUrl.value.trim() || !cloudToken.value.trim()) { cloudStatus.textContent = 'Add your Worker URL and private access token first.'; return }
+  if (!window.confirm('Your selected media will be uploaded to Shotstack. Uploaded source files can be accessed by anyone who has their direct URL until deleted. Continue only if these files are okay to process this way.')) return
+  button.disabled = true
+  cloudDownload.hidden = true
+  const sourceIds = []
+  try {
+    const ratio = $('#me-format').value
+    const visualClips = []
+    const audioClips = []
+    let cursor = 0
+    for (const clip of clips) {
+      const length = Math.max(.25, clip.trimEnd - clip.trimStart)
+      if (clip.kind === 'audio') {
+        const src = await uploadForRender(clip, sourceIds)
+        audioClips.push({ asset: { type: 'audio', src, trim: clip.trimStart, volume: 1 }, start: 0, length })
+      } else if (clip.kind === 'text') {
+        visualClips.push({ asset: htmlTextAsset(clip.caption || clip.name, ratio), start: cursor, length, transition: { in: 'fade', out: 'fade' } })
+        cursor += length
+      } else if (clip.kind === 'image' || clip.kind === 'video') {
+        const src = await uploadForRender(clip, sourceIds)
+        const asset = clip.kind === 'video'
+          ? { type: 'video', src, trim: clip.trimStart, volume: 0 }
+          : { type: 'image', src }
+        visualClips.push({ asset, start: cursor, length, fit: 'crop', transition: { in: 'fade', out: 'fade' } })
+        if (clip.caption) visualClips.push({ asset: htmlTextAsset(clip.caption, ratio), start: cursor, length })
+        cursor += length
+      }
+    }
+    if (!visualClips.length) throw new Error('Add at least one video, photo or text card to create a picture track.')
+    const tracks = [{ clips: visualClips }]
+    if (audioClips.length) tracks.push({ clips: audioClips })
+    const edit = {
+      timeline: { background: '#08070c', tracks },
+      output: { format: 'mp4', resolution: 'hd', aspectRatio: ratio, fps: 25 }
+    }
+    cloudStatus.textContent = 'Submitting the edit to the render service…'
+    const created = shotstackData(await gateway('/api/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(edit)
+    }))
+    const renderId = created.id || created.attributes?.id
+    if (!renderId) throw new Error('The render service did not return a job ID.')
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const result = shotstackData(await gateway('/api/render/' + encodeURIComponent(renderId)))
+      const attributes = result.attributes || result
+      const state = attributes.status || result.status
+      cloudStatus.textContent = 'Rendering MP4… ' + (state || 'queued')
+      if (state === 'done' || state === 'ready' || attributes.url) {
+        const outputUrl = attributes.url || result.url
+        if (!outputUrl) throw new Error('Render finished but no output URL was returned.')
+        cloudDownload.href = outputUrl
+        cloudDownload.hidden = false
+        cloudDownload.textContent = 'Open / download MP4'
+        cloudStatus.textContent = 'MP4 ready. Temporary source uploads are being deleted.'
+        await Promise.allSettled(sourceIds.map(id => gateway('/api/ingest/sources/' + encodeURIComponent(id), { method: 'DELETE' })))
+        cloudStatus.textContent = 'MP4 ready. Source uploads have been sent for deletion.'
+        return
+      }
+      if (state === 'failed') throw new Error(attributes.error || 'The render service reported a failed job.')
+      await wait(3000)
+    }
+    throw new Error('Render is taking longer than expected. Your job may still be running; check the render provider dashboard.')
+  } catch (error) {
+    cloudStatus.textContent = 'Render failed: ' + (error.message || 'Unknown error')
+  } finally {
+    button.disabled = false
+  }
+})
+
 
 window.addEventListener('beforeunload', () => { objectUrls.forEach(url => URL.revokeObjectURL(url)); voiceStream?.getTracks().forEach(track => track.stop()) })
 render()
