@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [stage-1-mobile-editor]
+    branches: [stage-1-mobile-editor, workflow-ui-v2]
 
 permissions:
   contents: read
