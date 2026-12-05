@@ -149,6 +149,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
     if (clip.kind === 'image') {
       if (!clip.url) throw new Error('Re-upload "' + clip.name + '" before exporting.')
       const image = new Image()
+      image.crossOrigin = 'anonymous'
       image.src = clip.url
       await waitForMedia(image, 'load')
       prepared.push({ clip, duration, media: image })
