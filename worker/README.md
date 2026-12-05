@@ -4,14 +4,15 @@ This Worker keeps the Shotstack API key off the public GitHub Pages app. It prox
 
 ## Deploy
 
-1. Create a Cloudflare account and install Wrangler on a computer or use the Cloudflare Workers dashboard editor.
-2. From this directory, run: npm create cloudflare@latest (if Wrangler is not installed), then authenticate with Cloudflare.
-3. Set the two secrets:
+1. Create a Cloudflare account.
+2. Install Wrangler with npm install --save-dev wrangler, then authenticate with npx wrangler login.
+3. Run the following commands from the worker directory:
+4. Set the two secrets:
    - wrangler secret put SHOTSTACK_API_KEY
    - wrangler secret put APP_ACCESS_TOKEN
-4. Deploy from this directory with: npx wrangler deploy
-5. Keep SHOTSTACK_ENV=stage for sandbox testing. Change it to v1 only after reviewing Shotstack pricing and enabling a production key.
-6. Configure the app with the deployed Worker URL and the same APP_ACCESS_TOKEN.
+5. Deploy from this directory with: npx wrangler deploy
+6. Keep SHOTSTACK_ENV=stage for sandbox testing. Change it to v1 only after reviewing Shotstack pricing and enabling a production key.
+7. Configure the app with the deployed Worker URL and the same APP_ACCESS_TOKEN.
 
 ## Security
 
