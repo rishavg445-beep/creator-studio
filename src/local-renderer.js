@@ -149,6 +149,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
     if (clip.kind === 'image') {
       if (!clip.url) throw new Error('Re-upload "' + clip.name + '" before exporting.')
       const image = new Image()
+      image.crossOrigin = 'anonymous'
       image.src = clip.url
       await waitForMedia(image, 'load')
       prepared.push({ clip, duration, media: image })
@@ -189,6 +190,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
         if (clip.kind === 'text') drawTextCard(ctx, clip, width, height)
         else if (media) drawCover(ctx, media, width, height, progress)
         if (clip.caption && clip.kind !== 'text') drawCaption(ctx, clip.caption, width, height)
+        if (clip.credit && clip.kind === 'image') { ctx.save(); ctx.font = Math.round(width * .014) + 'px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.fillText('Image: ' + String(clip.credit).slice(0,100), width * .05, height * .975, width * .9); ctx.restore() }
         await videoSource.add(timelineTime + frame / FPS, 1 / FPS)
         onProgress(Math.min(99, Math.round((timelineTime + frame / FPS) / totalDuration * 100)), clip.name)
         if (clip.kind === 'video') {

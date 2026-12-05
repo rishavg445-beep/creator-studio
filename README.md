@@ -49,3 +49,9 @@ GitHub Pages deploys the static browser app. It is not a backend or video-render
 ## License
 
 The Creator Studio code is MIT. Third-party tools and models retain their own licences; see the stack guide before bundling or redistributing them.
+
+## Guided production workflow
+
+Creator Studio is organised as a five-step mobile-first journey: **Topic → Research → Visuals → Story → Finish**. Research uses public Wikipedia endpoints; visual discovery uses Wikimedia Commons and the selected images are passed into the editor timeline with credit information. The quick storyboard preview is WebM. For the final MP4, use the local Mediabunny/WebCodecs renderer in the Finish step. Record your own narration in the voiceover studio to include an actual audio track. Browser speech synthesis is preview-only; it is not presented as a downloadable voice track.
+
+Pixabay is documented as an optional source, not a required dependency. A free API key can be requested from Pixabay, but its documented caching, rate and attribution rules apply. No Pixabay key is committed to this repository.
