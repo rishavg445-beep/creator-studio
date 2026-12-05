@@ -1,6 +1,6 @@
 # Creator Studio — Production Architecture
 
-Status: architecture baseline approved for mixed-topic, vertical videos under 60 seconds.
+Status: architecture baseline approved for mixed-topic, vertical videos under 60 seconds. Stage 1 mobile timeline foundation implemented on branch `stage-1-mobile-editor`.
 
 ## Product target
 
@@ -43,18 +43,18 @@ A future direct in-app renderer requires a secure server-side gateway (for examp
 
 ## Delivery stages
 
-### Stage 1 — Reliable brief and storyboard
+### Stage 1 — Reliable brief, storyboard and editing foundation
 - Preserve automatic + manual topic workflows.
 - Add editorial mode, audience, language, duration, and vertical format controls.
 - Produce a structured scene-by-scene brief with research references and asset requirements.
 - Add a copy/export handoff for assistant-led production.
-- Keep all claims about features honest; no fake MP4 export.
+- Keep all claims about features honest; no fake MP4 export.\n- Implemented a mobile timeline foundation: local media import, clip ordering, clip removal, trim in/out values, captions, text cards, aspect-ratio selection, storyboard import and JSON edit-plan download. This is an edit-plan UI, not a rendered MP4.
 
-### Stage 2 — Real-media production
+### Stage 2 — Real-media production and cloud rendering
 - Research and verify the chosen story.
 - Find portrait B-roll and licensed stills for each visual beat.
 - Generate narration and music.
-- Compose and review the MP4; retain attribution and source notes.
+- Add a secure server-side rendering gateway and cloud MP4 rendering (evaluate Shotstack first; keep FFmpeg as a self-hosted alternative).\n- Add real stock video search, embedded voiceover, music mixing, subtitle timing, clip-level transitions and a real rendered preview.\n- Compose and review the MP4; retain attribution and source notes.
 
 ### Stage 3 — Secure direct integration (only if justified)
 - Select a supported server-side rendering/media API.
