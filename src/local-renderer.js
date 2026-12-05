@@ -83,7 +83,7 @@ function drawTextCard(ctx, clip, width, height) {
 
 function waitForMedia(element, eventName = 'loadedmetadata') {
   return new Promise((resolve, reject) => {
-    if (element.readyState >= 1 && eventName === 'loadedmetadata') return resolve()
+    if ((eventName === 'loadedmetadata' && element.readyState >= 1) || (eventName === 'load' && element.complete)) return resolve()
     const timer = setTimeout(() => reject(new Error('Media file could not be opened.')), 20000)
     element.addEventListener(eventName, () => { clearTimeout(timer); resolve() }, { once: true })
     element.addEventListener('error', () => { clearTimeout(timer); reject(new Error('Media file is not supported by this browser.')) }, { once: true })
@@ -110,6 +110,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   output.addVideoTrack(videoSource, { frameRate: FPS })
 
   const mediaElements = []
+  const audioElements = []
   let destination = null
   if (audioClips.length || visualClips.some(clip => clip.kind === 'video')) {
     if (!audioContext) throw new Error('Audio export needs Web Audio support in this browser.')
@@ -139,6 +140,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
     audio.currentTime = Math.min(clip.trimStart || 0, Math.max(0, audio.duration - 0.05))
     audio.ontimeupdate = () => { if (audio.currentTime >= clip.trimEnd) audio.pause() }
     mediaElements.push(audio)
+    audioElements.push(audio)
   }
 
   const prepared = []
@@ -165,10 +167,8 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   }
 
   await output.start()
-  const startedAt = performance.now()
-  await Promise.all(mediaElements.map(element => element.play().catch(() => null)))
+  await Promise.all(audioElements.map(element => element.play().catch(() => null)))
   let timelineTime = 0
-  let frameNumber = 0
   try {
     for (const item of prepared) {
       const { clip, duration, media } = item
@@ -178,8 +178,9 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
           media.pause()
           media.currentTime = start
           await waitForMedia(media, 'seeked')
-          await media.play().catch(() => {})
+          await waitForMedia(media, 'seeked')
         }
+        if (media.paused) await media.play().catch(() => {})
       }
       const frameCount = Math.max(1, Math.ceil(duration * FPS))
       for (let frame = 0; frame < frameCount; frame++) {
@@ -190,10 +191,9 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
         else if (media) drawCover(ctx, media, width, height, progress)
         if (clip.caption && clip.kind !== 'text') drawCaption(ctx, clip.caption, width, height)
         await videoSource.add(timelineTime + frame / FPS, 1 / FPS)
-        frameNumber++
         onProgress(Math.min(99, Math.round((timelineTime + frame / FPS) / totalDuration * 100)), clip.name)
         if (clip.kind === 'video') {
-          if (media.currentTime >= (clip.trimEnd || media.duration) - 0.03) media.pause()
+          if (media.currentTime >= (clip.trimEnd || media.duration) - 0.03 || media.ended) media.pause()
           else await nextFrame()
         } else await wait(1000 / FPS)
       }
