@@ -6,3 +6,14 @@
 .me-inspector{margin-top:13px;padding:13px;background:#100d17;border:1px solid #30243f;border-radius:11px}.me-inspector-title{font-size:12px;font-weight:750;margin-bottom:10px}.me-inspector-title small{display:block;font-weight:400;color:#a99fb6;margin-top:4px}.me-trim-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.me-inspector label{font-size:10px;color:#cfc5dc;margin:8px 0}.me-inspector input,.me-bottom select{width:100%;margin-top:5px;padding:10px;background:#0b0910;border:1px solid #403451;border-radius:8px;color:#fff;font-size:12px;min-width:0}.me-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.me-actions button{flex:1}.me-danger{background:#3b1d2b;color:#ffc4d1;border:1px solid #71354c;padding:9px;border-radius:8px;font-size:10px}.me-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0}.me-bottom b,.me-bottom small{display:block}.me-bottom b{font-size:12px}.me-bottom small{font-size:10px;color:#a99fb6;margin-top:4px}.me-bottom select{max-width:145px;margin:0}.me-export-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.me-export-row button{padding:12px 15px;font-size:11px}.me-export-row span{font-size:10px;line-height:1.4;color:#a99fb6;flex:1;min-width:140px}.me-disclaimer{font-size:10px;margin:12px 0 0;color:#988da5}
 @media(min-width:700px){#mobile-editor{padding:22px}.me-stage{display:grid;grid-template-columns:minmax(220px,320px) 1fr;align-items:center;gap:16px}.me-preview-wrap{max-height:450px}.me-selected{padding:0}.me-timeline{min-height:96px}.me-heading h2{font-size:22px}}
 @media(max-width:380px){#mobile-editor{padding:13px}.me-bottom{align-items:flex-start;flex-direction:column}.me-bottom select{max-width:none}.me-export-row{align-items:stretch;flex-direction:column}.me-export-row button{width:100%}}
+
+.me-voice-panel{margin:12px 0;padding:13px;background:#100d17;border:1px solid #403052;border-radius:11px}
+.me-voice-panel>div:first-child b,.me-voice-panel>div:first-child small{display:block}
+.me-voice-panel>div:first-child b{font-size:12px}
+.me-voice-panel>div:first-child small{font-size:10px;color:#a99fb6;margin-top:4px;line-height:1.45}
+.me-voice-panel textarea{width:100%;box-sizing:border-box;margin:10px 0 8px;padding:10px;background:#0b0910;border:1px solid #403451;border-radius:8px;color:#fff;font:inherit;font-size:12px;resize:vertical}
+.me-voice-actions{display:flex;gap:7px;flex-wrap:wrap}
+.me-voice-actions button{flex:1;min-width:105px}
+.me-record{background:#9a3551;border:1px solid #c15b78;color:white;border-radius:9px;padding:10px;font-size:11px;font-weight:700}
+#me-voice-status{font-size:10px;color:#b9aec7;line-height:1.5;margin:9px 0 0}
+.me-voice-download{color:#d0b7ff;text-decoration:underline;margin-left:5px}
