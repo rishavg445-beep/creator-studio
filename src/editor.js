@@ -307,12 +307,17 @@ host.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('c
 
 window.addEventListener('creator:load-storyboard', event => {
   const scenes = Array.isArray(event.detail?.scenes) ? event.detail.scenes : []
+  const visuals = Array.isArray(event.detail?.visuals) ? event.detail.visuals : []
   if (!scenes.length) { showMessage('Research a topic and create a storyboard first.'); return }
-  clips = clips.filter(c => c.kind !== 'text')
-  for (const scene of scenes) addClip({ name: scene.title || 'Storyboard scene', kind: 'text', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '' })
+  clips = clips.filter(c => c.kind === 'audio')
+  scenes.forEach((scene, index) => {
+    const visual = visuals.length ? visuals[index % visuals.length] : null
+    if (visual) addClip({ name: scene.title || 'Storyboard scene', kind: 'image', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '', url: visual.original || visual.thumb, credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check source licence'), sourceUrl: visual.page })
+    else addClip({ name: scene.title || 'Storyboard scene', kind: 'text', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '' })
+  })
   host.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === 'story'))
   render()
-  showMessage('Imported ' + scenes.length + ' storyboard scenes. Add real footage to replace or support the text cards.')
+  showMessage('Imported ' + scenes.length + ' scenes with ' + visuals.length + ' selected visuals. Edit, record narration and export.')
   host.scrollIntoView({ behavior: 'smooth', block: 'start' })
 })
 
