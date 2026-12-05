@@ -60,14 +60,14 @@ host.innerHTML = `
     <p id="me-local-status" role="status">Requires a modern browser with WebCodecs. Keep this tab open while rendering.</p>
     <a id="me-local-download" class="me-local-download" hidden>Download MP4</a>
   </div>
-  <div class="me-cloud-panel">
+  <details class="me-advanced"><summary>Advanced · optional cloud rendering</summary><div class="me-cloud-panel">
     <div><b>Cloud MP4 export</b><small>Connect your private render gateway to export the full timeline as MP4.</small></div>
     <label>Render gateway URL<input id="me-worker-url" type="url" placeholder="https://your-worker.workers.dev"></label>
     <label>Private access token<input id="me-worker-token" type="password" autocomplete="off" placeholder="Your gateway token"></label>
     <button id="me-cloud-render" type="button">Render timeline to MP4</button>
     <p id="me-cloud-status" role="status">Requires a deployed Cloudflare Worker and a Shotstack API key. Cloud uploads are visible to anyone with their direct asset URL until deleted.</p>
     <a id="me-cloud-download" class="me-cloud-download" hidden target="_blank" rel="noopener">Open finished MP4</a>
-  </div>
+  </div></details>
   <p class="me-disclaimer">Stage 1: clip ordering, trim points, captions and storyboard import work in your browser. Final MP4 rendering, multi-track audio mixing and cloud project saving are Stage 2—not enabled yet.</p>
 `
 const app = document.querySelector('#app')
@@ -312,7 +312,7 @@ window.addEventListener('creator:load-storyboard', event => {
   clips = clips.filter(c => c.kind === 'audio')
   scenes.forEach((scene, index) => {
     const visual = visuals.length ? visuals[index % visuals.length] : null
-    if (visual) addClip({ name: scene.title || 'Storyboard scene', kind: 'image', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '', url: visual.original || visual.thumb, credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check source licence'), sourceUrl: visual.page })
+    if (visual) addClip({ name: scene.title || 'Storyboard scene', kind: 'image', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '', url: visual.thumb, credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check source licence'), sourceUrl: visual.page })
     else addClip({ name: scene.title || 'Storyboard scene', kind: 'text', duration: 5, trimEnd: 5, caption: scene.text || scene.title || '' })
   })
   host.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === 'story'))
