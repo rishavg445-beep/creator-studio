@@ -73,3 +73,16 @@ A future direct in-app renderer requires a secure server-side gateway (for examp
 - Music does not overpower narration.
 - Research references and media credits are retained.
 - Preview and export are real; failures are reported clearly.
+
+
+## Open-source integration review
+
+A curated code and licence shortlist is maintained in [OPEN_SOURCE_STACK.md](OPEN_SOURCE_STACK.md). The core design is not to copy every GitHub project into this small mobile app. Use FFmpeg for reliable server-side encoding, Mediabunny/WebCodecs for browser media tasks where supported, Piper or Kokoro for optional local TTS, Whisper/whisper.cpp for transcription, and Motion Canvas/HyperFrames for animated scenes. Remotion is conditional on its licence terms. OpenMontage is AGPL-3.0 and should be treated as an architecture reference unless a compatible licensing decision is made.
+
+## Voiceover baseline
+
+The editor now supports microphone recording, adding the recording as an audio clip, downloading the audio separately, and attaching it to the existing storyboard WebM export when the browser supports audio capture. Browser SpeechSynthesis remains a preview and is not itself a downloadable voice file. AI-generated narration from Piper/Kokoro is a separate model/runtime integration and must be tested for Hindi/Hinglish output, Android memory use, and each voice's licence.
+
+## Full MP4 release gate
+
+A complete MP4 timeline editor still requires a secure server-side renderer and media upload/storage. GitHub Pages is static hosting and cannot safely hold render API keys or run FFmpeg. See [DEPLOYMENT_SETUP.md](DEPLOYMENT_SETUP.md). A hosted provider such as Shotstack is optional and may incur charges; no provider account or paid service is silently enabled.
