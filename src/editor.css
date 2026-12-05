@@ -28,3 +28,12 @@
 #me-cloud-render:disabled{opacity:.55}
 #me-cloud-status{font-size:10px;color:#b9aec7;line-height:1.5;margin:9px 0 0}
 .me-cloud-download{display:inline-block;margin-top:10px;color:#d0b7ff;text-decoration:underline;font-size:12px}
+
+.me-local-panel{margin-top:13px;padding:14px;background:#101a18;border:1px solid #31594e;border-radius:11px}
+.me-local-panel>div:first-child b,.me-local-panel>div:first-child small{display:block}
+.me-local-panel>div:first-child b{font-size:12px}
+.me-local-panel>div:first-child small{font-size:10px;line-height:1.45;color:#a9c1b8;margin-top:4px}
+#me-local-render{width:100%;margin-top:12px;padding:12px;border:0;border-radius:9px;background:#28765d;color:white;font-size:11px;font-weight:800}
+#me-local-render:disabled{opacity:.55}
+#me-local-status{font-size:10px;color:#b9c9c1;line-height:1.5;margin:9px 0 0}
+.me-local-download{display:inline-block;margin-top:10px;color:#a6ebce;text-decoration:underline;font-size:12px}

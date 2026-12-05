@@ -61,3 +61,8 @@ To activate it:
 The app access token is visible to the person using their own browser. This Worker is a personal/private deployment starter, not a public multi-user authentication system. Before launching a public service, add proper user authentication, rate limits, per-user quotas, abuse protection, and private asset storage.
 
 The Worker does not make Shotstack free or remove its service dependency. The local editor and microphone recording continue to work without it; cloud MP4 export is optional.
+
+
+## On-device MP4 option
+
+The editor includes a no-key local MP4 export path powered by Mediabunny/WebCodecs. It runs on the phone and does not upload media. It is limited to short edits (60 seconds) and requires a browser with compatible video/audio encoders. If the browser cannot encode MP4 or the device runs out of memory, use the optional cloud renderer or shorten the edit. This is an experimental mobile path and should be tested on the target Android device before relying on it for production.

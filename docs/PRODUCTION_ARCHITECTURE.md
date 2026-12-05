@@ -86,3 +86,8 @@ The editor now supports microphone recording, adding the recording as an audio c
 ## Full MP4 release gate
 
 A complete MP4 timeline editor still requires a secure server-side renderer and media upload/storage. GitHub Pages is static hosting and cannot safely hold render API keys or run FFmpeg. See [DEPLOYMENT_SETUP.md](DEPLOYMENT_SETUP.md). A hosted provider such as Shotstack is optional and may incur charges; no provider account or paid service is silently enabled.
+
+
+## Local MP4 rendering
+
+The editor includes an on-device MP4 export path built on Mediabunny (MPL-2.0) and browser WebCodecs. It composes video, images, text cards and uploaded/recorded audio into an MP4 locally. This is intended for short edits on modern browsers and is constrained to 60 seconds to reduce mobile memory/thermal risk. Codec support and performance vary by device. It does not replace FFmpeg for large, long or professional batch renders.

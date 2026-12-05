@@ -1,4 +1,5 @@
 import './editor.css'
+import { renderTimelineMp4 } from './local-renderer.js'
 
 const host = document.createElement('section')
 host.id = 'mobile-editor'
@@ -53,6 +54,12 @@ host.innerHTML = `
     <select id="me-format" aria-label="Video aspect ratio"><option value="9:16">Vertical · 9:16</option><option value="16:9">Landscape · 16:9</option><option value="1:1">Square · 1:1</option></select>
   </div>
   <div class="me-export-row"><button id="me-save" type="button">Export edit plan ↓</button><span id="me-message" role="status">Project stays in this browser session until you export it.</span></div>
+  <div class="me-local-panel">
+    <div><b>Free local MP4 export</b><small>Render your timeline on this phone. No API key or upload required. Best for short videos.</small></div>
+    <button id="me-local-render" type="button">Render MP4 on this phone</button>
+    <p id="me-local-status" role="status">Requires a modern browser with WebCodecs. Keep this tab open while rendering.</p>
+    <a id="me-local-download" class="me-local-download" hidden>Download MP4</a>
+  </div>
   <div class="me-cloud-panel">
     <div><b>Cloud MP4 export</b><small>Connect your private render gateway to export the full timeline as MP4.</small></div>
     <label>Render gateway URL<input id="me-worker-url" type="url" placeholder="https://your-worker.workers.dev"></label>
@@ -307,6 +314,36 @@ window.addEventListener('creator:load-storyboard', event => {
   render()
   showMessage('Imported ' + scenes.length + ' storyboard scenes. Add real footage to replace or support the text cards.')
   host.scrollIntoView({ behavior: 'smooth', block: 'start' })
+})
+
+$('#me-local-render').addEventListener('click', async () => {
+  const button = $('#me-local-render')
+  const status = $('#me-local-status')
+  const download = $('#me-local-download')
+  if (!clips.some(clip => ['video', 'image', 'text'].includes(clip.kind))) { status.textContent = 'Add a video, photo or text card first.'; return }
+  if (!('AudioContext' in window)) { status.textContent = 'This browser does not support local audio export.'; return }
+  button.disabled = true
+  download.hidden = true
+  let audioContext = null
+  try {
+    audioContext = new AudioContext()
+    await audioContext.resume()
+    const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
+      status.textContent = 'Rendering ' + percent + '% · ' + (name || '')
+    })
+    const url = URL.createObjectURL(blob)
+    objectUrls.push(url)
+    download.href = url
+    download.download = 'creator-studio-' + new Date().toISOString().slice(0, 10) + '.mp4'
+    download.textContent = 'Download MP4 · ' + (blob.size / 1048576).toFixed(1) + ' MB'
+    download.hidden = false
+    status.textContent = 'MP4 ready. The video was rendered locally on your phone; no media was uploaded.'
+  } catch (error) {
+    status.textContent = 'Local export failed: ' + (error.message || 'Unknown error') + ' You can try the optional cloud MP4 export.'
+    if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {})
+  } finally {
+    button.disabled = false
+  }
 })
 
 $('#me-save').addEventListener('click', () => {
