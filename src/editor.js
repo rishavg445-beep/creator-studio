@@ -17,6 +17,7 @@ host.innerHTML = `
   <div class="me-stage">
     <div class="me-preview-wrap">
       <video id="me-video" controls playsinline class="me-preview" hidden></video>
+      <audio id="me-audio" controls class="me-audio" hidden></audio>
       <img id="me-image" class="me-preview" alt="Selected image preview" hidden>
       <div id="me-empty" class="me-empty"><span>▶</span><b>Your preview appears here</b><small>Select a clip from your timeline</small></div>
       <div id="me-text-preview" class="me-text-preview" hidden></div>
@@ -65,8 +66,8 @@ const selected = () => clips.find(c => c.id === selectedId)
 function showMessage(message) { $('#me-message').textContent = message }
 
 function previewClip(clip) {
-  const video = $('#me-video'), image = $('#me-image'), empty = $('#me-empty'), text = $('#me-text-preview')
-  video.hidden = true; image.hidden = true; empty.hidden = true; text.hidden = true
+  const video = $('#me-video'), audio = $('#me-audio'), image = $('#me-image'), empty = $('#me-empty'), text = $('#me-text-preview')
+  video.hidden = true; audio.hidden = true; image.hidden = true; empty.hidden = true; text.hidden = true
   if (!clip) { empty.hidden = false; return }
   if (clip.kind === 'video') {
     video.src = clip.url
@@ -75,6 +76,7 @@ function previewClip(clip) {
       const start = Math.min(clip.trimStart || 0, Math.max(0, video.duration - .1))
       try { video.currentTime = start } catch {}
     }
+    video.ontimeupdate = () => { if (video.currentTime >= clip.trimEnd) video.pause() }
   } else if (clip.kind === 'image') {
     image.src = clip.url
     image.hidden = false
@@ -82,8 +84,8 @@ function previewClip(clip) {
     text.textContent = clip.caption || clip.name
     text.hidden = false
   } else if (clip.kind === 'audio') {
-    empty.hidden = false
-    empty.innerHTML = '<span>♫</span><b>Audio clip selected</b><small>Audio preview is available in the clip settings in this stage.</small>'
+    audio.src = clip.url
+    audio.hidden = false
   }
   $('#me-selected-name').textContent = clip.name
   $('#me-selected-meta').textContent = clip.kind.toUpperCase() + ' · ' + formatTime(clip.duration) + ' · ' + formatTime(clip.trimEnd - clip.trimStart) + ' selected length'
