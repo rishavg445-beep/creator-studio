@@ -1,47 +1,49 @@
 # Creator Studio
 
-A free, open-source, mobile-first browser studio for researching topics, writing short-video storyboards, and editing your own media.
+A mobile-first browser studio for researching topics, writing short-video storyboards, collecting open media, recording narration and preparing edits.
 
 ## Live app
 
 https://rishavg445-beep.github.io/creator-studio/
 
-## Current status — Stage 1
+## Current capabilities
 
-The app now includes:
 - Automatic starter topic ideas and manual topic entry.
 - Wikipedia research and Wikimedia Commons image discovery.
-- Editable five-scene storyboards and browser voice preview.
-- A mobile-friendly editing timeline for uploaded videos, photos, audio and text cards.
-- Clip selection, ordering, deletion, trim-in/trim-out values, captions and aspect-ratio settings.
-- Storyboard-to-timeline import.
-- Downloadable JSON edit plans.
+- Editable five-scene storyboards and browser speech preview.
+- Mobile timeline for uploaded videos, photos, audio and text cards.
+- Clip selection, ordering, deletion, trim-in/trim-out, captions and aspect-ratio settings.
+- Record a voiceover from the phone microphone and add it to the edit timeline.
+- Attach recorded narration to the storyboard WebM export where browser audio capture is supported.
+- Download recorded voiceover and JSON edit plan.
 
-**Important:** Stage 1 does not yet render a finished MP4 from the new timeline. The older canvas recorder remains a separate basic WebM slideshow export. Stage 2 will add reliable rendering, embedded narration, audio mixing, stock video and export quality checks.
+## Honest export limitations
 
-## Architecture direction
+The storyboard exporter creates a browser-rendered WebM video. It is not a full MP4 renderer and does not yet render the manual multi-clip timeline as a finished video. Browser speech synthesis is a preview only; the downloadable voiceover is made by recording the user's microphone. MP4 cloud rendering, AI-generated narration, stock-video API integration, multi-track mixing, persistent cloud projects and a full timeline render are not enabled by default.
+
+A production cloud renderer needs a server-side service and credentials. Do not put API keys in this public repository or browser JavaScript. See [Open-source stack and licence review](docs/OPEN_SOURCE_STACK.md) and [Deployment setup](docs/DEPLOYMENT_SETUP.md).
+
+## Recommended architecture
 
 - Frontend: Vite + vanilla JavaScript, hosted on GitHub Pages.
-- Editing model: portable timeline JSON, designed to map to a cloud renderer.
-- Planned renderer: Shotstack cloud rendering behind a secure server-side gateway; evaluate FFmpeg as a self-hosted rendering option.
-- Browser-side FFmpeg/WASM is not the default export path because encoding long/high-resolution videos on mobile devices can be slow and memory intensive.
-- Hyperframes can be used for motion-graphics scenes, titles and animated explainers rather than as the core timeline editor.
-- Voice generation and media providers will be selected in Stage 2 after licensing, reliability, language support and pricing checks.
+- Media/edit model: portable JSON timeline.
+- Local narration: browser microphone recording; optional local TTS engines are evaluated in the stack guide.
+- Rendering: FFmpeg on a controlled server or a hosted render API behind a secure server-side gateway.
+- Research and discovery: public sources, with human review and source references.
+- Media: Wikimedia Commons and licensed stock providers; retain creator, licence and source URL.
 
 ## Local development
 
 Requires Node.js 22 or later:
 
-```sh
-npm install
-npm run dev
-npm run build
-```
+    npm install
+    npm run dev
+    npm run build
 
 ## Hosting
 
-GitHub Pages deployment is configured through GitHub Actions. No Vercel account is required.
+GitHub Pages deploys the static browser app. It is not a backend or video-rendering server.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The Creator Studio code is MIT. Third-party tools and models retain their own licences; see the stack guide before bundling or redistributing them.
