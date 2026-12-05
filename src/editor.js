@@ -14,6 +14,16 @@ host.innerHTML = `
     <input id="me-files" type="file" accept="video/*,image/*,audio/*" multiple hidden>
     <button id="me-add-text" type="button" class="me-quiet">＋ Text card</button>
   </div>
+  <div class="me-voice-panel">
+    <div><b>Voiceover studio</b><small>Write narration, preview it with your phone's voice, or record your own voice.</small></div>
+    <textarea id="me-voice-script" rows="3" placeholder="Paste or write your narration here…"></textarea>
+    <div class="me-voice-actions">
+      <button id="me-voice-preview" type="button" class="me-quiet">▶ Preview narration</button>
+      <button id="me-voice-stop" type="button" class="me-quiet">Stop</button>
+      <button id="me-voice-record" type="button" class="me-record">● Record voiceover</button>
+    </div>
+    <p id="me-voice-status" role="status">Recording uses your phone microphone. Your audio stays in this browser until you export the edit plan or download it separately.</p>
+  </div>
   <div class="me-stage">
     <div class="me-preview-wrap">
       <video id="me-video" controls playsinline class="me-preview" hidden></video>
@@ -55,6 +65,9 @@ let clips = []
 let selectedId = null
 let nextId = 1
 let objectUrls = []
+let voiceRecorder = null
+let voiceStream = null
+let voiceChunks = []
 
 const formatTime = (seconds) => {
   const s = Math.max(0, Math.floor(Number(seconds) || 0))
@@ -167,6 +180,69 @@ $('#me-files').addEventListener('change', async event => {
   event.target.value = ''
 })
 
+$('#me-voice-preview').addEventListener('click', () => {
+  const script = $('#me-voice-script').value.trim()
+  if (!script) { $('#me-voice-status').textContent = 'Write or paste a narration script first.'; return }
+  if (!('speechSynthesis' in window)) { $('#me-voice-status').textContent = 'Speech preview is not supported in this browser.'; return }
+  speechSynthesis.cancel()
+  const utterance = new SpeechSynthesisUtterance(script)
+  utterance.lang = document.documentElement.lang || 'en-IN'
+  utterance.rate = 0.94
+  utterance.onstart = () => { $('#me-voice-status').textContent = 'Playing a voice preview. This preview is not an exported audio file.' }
+  utterance.onend = () => { $('#me-voice-status').textContent = 'Preview finished. Record your voice or add a generated audio file.' }
+  speechSynthesis.speak(utterance)
+})
+$('#me-voice-stop').addEventListener('click', () => {
+  if ('speechSynthesis' in window) speechSynthesis.cancel()
+  if (voiceRecorder?.state === 'recording') voiceRecorder.stop()
+})
+$('#me-voice-record').addEventListener('click', async () => {
+  const button = $('#me-voice-record')
+  if (voiceRecorder?.state === 'recording') { voiceRecorder.stop(); return }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    $('#me-voice-status').textContent = 'Microphone recording is not supported here. Open Creator Studio over HTTPS in Chrome and try again.'
+    return
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    voiceChunks = []
+    const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type))
+    voiceRecorder = new MediaRecorder(voiceStream, preferred ? { mimeType: preferred } : undefined)
+    voiceRecorder.ondataavailable = event => { if (event.data?.size) voiceChunks.push(event.data) }
+    voiceRecorder.onstop = async () => {
+      voiceStream?.getTracks().forEach(track => track.stop())
+      voiceStream = null
+      const blob = new Blob(voiceChunks, { type: voiceRecorder.mimeType || 'audio/webm' })
+      const url = URL.createObjectURL(blob)
+      objectUrls.push(url)
+      const audio = new Audio(url)
+      const duration = await new Promise(resolve => {
+        audio.onloadedmetadata = () => resolve(Number.isFinite(audio.duration) ? audio.duration : 5)
+        audio.onerror = () => resolve(5)
+      })
+      addClip({ name: 'Recorded voiceover', kind: 'audio', duration, trimEnd: Math.max(.5, duration), url, fileName: 'creator-studio-voiceover.' + (blob.type.includes('mp4') ? 'm4a' : 'webm'), mimeType: blob.type, size: blob.size })
+      window.dispatchEvent(new CustomEvent('creator:voiceover-ready', { detail: { blob, mimeType: blob.type } }))
+      button.textContent = '● Record voiceover'
+      $('#me-voice-status').textContent = 'Voiceover recorded (' + formatTime(duration) + '). It has been added to your timeline and attached to the storyboard export.'
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'creator-studio-voiceover.' + (blob.type.includes('mp4') ? 'm4a' : 'webm')
+      link.textContent = 'Download voiceover audio'
+      link.className = 'me-voice-download'
+      host.querySelector('.me-voice-download')?.remove()
+      $('#me-voice-status').append(' ')
+      $('#me-voice-status').append(link)
+    }
+    voiceRecorder.start(250)
+    button.textContent = '■ Stop recording'
+    $('#me-voice-status').textContent = 'Recording… speak clearly and keep the browser open.'
+  } catch (error) {
+    voiceStream?.getTracks().forEach(track => track.stop())
+    voiceStream = null
+    $('#me-voice-status').textContent = 'Microphone could not start: ' + (error.message || 'permission denied') + '. Allow microphone access and retry.'
+  }
+})
+
 $('#me-add-text').addEventListener('click', () => {
   const caption = prompt('Enter the text for this card:')
   if (caption?.trim()) addClip({ name: caption.trim().slice(0, 42), kind: 'text', duration: 4, trimEnd: 4, caption: caption.trim() })
@@ -243,5 +319,5 @@ $('#me-save').addEventListener('click', () => {
   showMessage('Edit plan downloaded. Keep your original media files too; this plan stores their edit settings, not the files.')
 })
 
-window.addEventListener('beforeunload', () => objectUrls.forEach(url => URL.revokeObjectURL(url)))
+window.addEventListener('beforeunload', () => { objectUrls.forEach(url => URL.revokeObjectURL(url)); voiceStream?.getTracks().forEach(track => track.stop()) })
 render()
