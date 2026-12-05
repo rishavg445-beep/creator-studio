@@ -16,10 +16,12 @@ https://rishavg445-beep.github.io/creator-studio/
 - Record a voiceover from the phone microphone and add it to the edit timeline.
 - Attach recorded narration to the storyboard WebM export where browser audio capture is supported.
 - Download recorded voiceover and JSON edit plan.
+- Render the manual timeline locally to MP4 with Mediabunny/WebCodecs on supported modern browsers (short projects; no upload or API key).
+- Optional Shotstack cloud MP4 rendering through the included Cloudflare Worker gateway.
 
 ## Honest export limitations
 
-The storyboard exporter creates a browser-rendered WebM video. It is not a full MP4 renderer and does not yet render the manual multi-clip timeline as a finished video. Browser speech synthesis is a preview only; the downloadable voiceover is made by recording the user's microphone. AI-generated narration, stock-video API integration, persistent cloud projects and local self-hosted MP4 rendering are not enabled by default. An optional Shotstack cloud-render gateway is included under worker/; it requires your own Shotstack account/key and a deployed Cloudflare Worker. The editor can upload timeline assets and request MP4 output through that gateway.
+The storyboard exporter creates a browser-rendered WebM video. The manual timeline now has an experimental local MP4 export using Mediabunny/WebCodecs, designed for short clips on supported phones. Hardware, codec and memory support varies by browser; the 60-second local limit is deliberate. Browser speech synthesis is a preview only; the downloadable voiceover is made by recording the user's microphone. AI-generated narration from a local TTS model, stock-video API integration, persistent cloud projects and a self-hosted FFmpeg renderer are not enabled by default. An optional Shotstack cloud-render gateway is included under worker/; it requires your own Shotstack account/key and a deployed Cloudflare Worker. The editor can upload timeline assets and request MP4 output through that gateway.
 
 A production cloud renderer needs a server-side service and credentials. Do not put API keys in this public repository or browser JavaScript. See [Open-source stack and licence review](docs/OPEN_SOURCE_STACK.md) and [Deployment setup](docs/DEPLOYMENT_SETUP.md). The optional [Cloudflare render gateway](worker/README.md) keeps the Shotstack key server-side.
 
