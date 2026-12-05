@@ -178,7 +178,6 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
           media.pause()
           media.currentTime = start
           await waitForMedia(media, 'seeked')
-          await waitForMedia(media, 'seeked')
         }
         if (media.paused) await media.play().catch(() => {})
       }
