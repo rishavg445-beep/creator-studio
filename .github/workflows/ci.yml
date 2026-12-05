@@ -19,3 +19,6 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+      - run: node --check worker/src/index.js
+      - run: node --check src/main.js
+      - run: node --check src/editor.js
