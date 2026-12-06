@@ -583,7 +583,8 @@ async function makeAutomatically() {
         visuals,
         audioBlob:voice.blob,
         musicBlob:music,
-        durations:projectDurations
+        durations:projectDurations,
+        audioContext:activeRenderAudioContext
       }
     }))
   } catch (error) {
