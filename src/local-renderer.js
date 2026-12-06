@@ -168,7 +168,14 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   }
 
   await output.start()
-  await Promise.all(audioElements.map(element => element.play().catch(() => null)))
+  if (audioElements.length && audioContext.state !== 'running') {
+    await audioContext.resume()
+    if (audioContext.state !== 'running') throw new Error('Your browser has paused audio capture. Tap the video button again after allowing audio playback.')
+  }
+  // Do not silently export a mute video when Chrome rejects media playback.
+  await Promise.all(audioElements.map(element => element.play().catch(() => {
+    throw new Error('Chrome blocked the voice/music track during export. Tap Make my video automatically again and allow audio playback when prompted.')
+  })))
   let timelineTime = 0
   try {
     for (const item of prepared) {
