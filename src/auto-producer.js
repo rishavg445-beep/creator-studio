@@ -153,7 +153,7 @@ function parseJson(text) {
 
 function makeMobileSafeStory(topic, language, sources, format = 'auto') {
   const facts = sources.flatMap(source => clean(source.extract)
-    .split(/(?<=[.!?।])\\s+/)
+    .split(/(?<=[.!?।])\s+/)
     .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
     .filter(item => item.sentence.length > 48 && item.sentence.length < 560))
     .filter((item,index,array) => array.findIndex(other => other.sentence === item.sentence) === index)
@@ -195,7 +195,7 @@ function makeMobileSafeStory(topic, language, sources, format = 'auto') {
     scenes.push({
       title:['The first clue','The turning point','The deeper detail','The reveal'][index],
       narration:lead + fact.sentence,
-      caption:fact.sentence.split(/\\s+/).slice(0,7).join(' '),
+      caption:fact.sentence.split(/\s+/).slice(0,7).join(' '),
       sourceTitle:fact.source,
       visual_query:`${topic} ${fact.source} ${fact.sentence.slice(0,100)}`.slice(0,220)
     })
@@ -549,6 +549,7 @@ $('#auto-make')?.addEventListener('click', makeAutomatically)
     const topicField = $('#topic');
     if (topicField && savedProject.topic) topicField.value = savedProject.topic;
     if ($('#language') && savedProject.language) $('#language').value = savedProject.language;
+    if ($('#auto-format') && savedProject.format) $('#auto-format').value = savedProject.format;
     $('#auto-discard').hidden = false;
     if (savedProject.outputBlob) {
       showFinished(savedProject.outputBlob);
