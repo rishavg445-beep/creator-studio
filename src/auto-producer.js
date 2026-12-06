@@ -95,7 +95,7 @@ function parseJson(text) {
 
 async function writeStory(topic, language, sources, onProgress) {
   const engine = await getLocalWriter(onProgress)
-  const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish in Roman script.' : 'Write natural spoken English.'
+  const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish primarily in Devanagari, keeping familiar English terms in Latin script.' : 'Write natural spoken English.'
   const evidence = sources.map((source,i) => 'SOURCE ' + (i+1) + ': ' + source.title + '\n' + source.extract + '\nURL: ' + source.url).join('\n\n')
   const prompt = `You are a careful short-documentary video writer. Create a compelling 35-55 second vertical-video script about: ${topic}.
 LANGUAGE: ${languageInstruction}
@@ -199,7 +199,7 @@ async function makeVoice(text, language, onProgress) {
   }
   const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
   const names = Array.isArray(listed) ? listed.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean) : Object.keys(listed)
-  const voice = language === 'hi' ? (names.find(name => name.startsWith('hf_')) || 'hf_alpha') : (names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart')
+  const voice = (language === 'hi' || language === 'hinglish') ? (names.find(name => name.startsWith('hf_')) || 'hf_alpha') : (names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart')
   onProgress('Generating natural neural narration…', 8)
   const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
   if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
