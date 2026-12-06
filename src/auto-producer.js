@@ -146,22 +146,40 @@ function makeMobileSafeStory(topic, language, sources) {
   const facts = sources.flatMap(source => clean(source.extract)
     .split(/(?<=[.!?।])\s+/)
     .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
-    .filter(item => item.sentence.length > 35 && item.sentence.length < 420))
-    .slice(0, 5)
-  if (!facts.length) throw new Error('The research sources did not contain enough readable facts to build a safe mobile script.')
+    .filter(item => item.sentence.length > 45 && item.sentence.length < 520))
+    .filter((item,index,array) => array.findIndex(other => other.sentence === item.sentence) === index)
+    .slice(0, 8)
+  if (facts.length < 3) throw new Error('The research sources did not contain enough distinct facts for a complete story. Try a more specific topic.')
   const hindi = language === 'hi' || language === 'hinglish'
-  const intro = hindi ? `${topic} के बारे में कुछ महत्वपूर्ण बातें जानिए।` : `Here are five important things to know about ${topic}.`
-  const outro = hindi ? 'इन तथ्यों से इस विषय की बेहतर समझ मिलती है।' : 'These facts help explain why this subject matters.'
-  const captions = hindi ? ['एक नज़र में','पृष्ठभूमि','महत्वपूर्ण तथ्य','एक और तथ्य','याद रखने वाली बात'] : ['The big picture','Background','Key fact','Another detail','What to remember']
-  const scenes = Array.from({length:5}, (_, index) => {
-    const fact = facts[index % facts.length]
-    const narration = index === 0 ? intro + ' ' + fact.sentence : index === 4 ? fact.sentence + ' ' + outro : fact.sentence
-    return {
-      title: index === 0 ? 'Introduction' : index === 4 ? 'Conclusion' : 'Fact ' + (index + 1),
-      narration,
-      caption: captions[index],
-      visual_query: `${topic} ${fact.source || ''}`.trim().slice(0,180)
-    }
+  const intro = hindi ? `${topic} की कहानी को समझने के लिए इसके कुछ अहम पहलुओं पर नज़र डालते हैं।` : `To understand ${topic}, let's look at the key facts and the story behind them.`
+  const outro = hindi ? 'इन तथ्यों को साथ रखकर इस विषय की पूरी तस्वीर बेहतर समझ आती है।' : 'Taken together, these facts show the bigger picture and why this subject matters.'
+  const captions = hindi
+    ? ['कहानी की शुरुआत','पृष्ठभूमि','पहला अहम तथ्य','एक और पहलू','क्या बदला?','बड़ी तस्वीर','याद रखने वाली बात']
+    : ['The story begins','Background','The first key fact','Another angle','What changed?','The bigger picture','What to remember']
+  const scenes = []
+  scenes.push({
+    title:'The opening',
+    narration:intro,
+    caption:captions[0],
+    sourceTitle:facts[0].source,
+    visual_query:`${topic} ${facts[0].source || ''}`.trim().slice(0,180)
+  })
+  const selectedFacts = facts.slice(0, 6)
+  selectedFacts.forEach((fact,index) => {
+    scenes.push({
+      title:'Story beat ' + (index+1),
+      narration:fact.sentence,
+      caption:captions[Math.min(index+1,captions.length-2)],
+      sourceTitle:fact.source,
+      visual_query:`${topic} ${fact.source || ''} ${fact.sentence.slice(0,100)}`.trim().slice(0,220)
+    })
+  })
+  scenes.push({
+    title:'The takeaway',
+    narration:outro,
+    caption:captions[captions.length-1],
+    sourceTitle:facts[facts.length-1].source,
+    visual_query:`${topic} ${facts[facts.length-1].source || ''}`.trim().slice(0,180)
   })
   return { title:String(topic).slice(0,90), scenes }
 }
@@ -214,27 +232,39 @@ ${evidence}`
   return story
 }
 
-async function searchSceneVisual(scene, topic, language) {
-  const queryText = scene.visual_query + ' ' + (language === 'hi' ? '' : topic)
-  const params = new URLSearchParams({
-    action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'5',
-    prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
-  })
-  const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
-  if (!response.ok) return null
-  const data = await response.json()
-  const pages = Object.values(data.query?.pages || {})
-  const candidates = pages.map(page => {
-    const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
-    if (!info?.thumburl || !info?.descriptionurl) return null
-    return {
-      title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
-      thumb:info.thumburl, original:info.url, page:info.descriptionurl,
-      license:clean(meta.LicenseShortName?.value || 'Licence not stated'),
-      artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()) {
+  // Search broadly enough to return a pool, then select a different licensed
+  // image for each scene instead of reusing the same first search result.
+  const queries = [
+    String(scene.visual_query || '').slice(0,180),
+    [topic, scene.sourceTitle || ''].filter(Boolean).join(' ').slice(0,180),
+    String(topic || '').slice(0,120)
+  ].filter((query,index,array) => query && array.indexOf(query) === index)
+  for (const queryText of queries) {
+    const params = new URLSearchParams({
+      action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'18',
+      prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
+    })
+    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+    if (!response.ok) continue
+    const data = await response.json()
+    const candidates = Object.values(data.query?.pages || {}).map(page => {
+      const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
+      if (!info?.thumburl || !info?.descriptionurl) return null
+      return {
+        title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
+        thumb:info.thumburl, original:info.url, page:info.descriptionurl,
+        license:clean(meta.LicenseShortName?.value || 'Licence not stated'),
+        artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+      }
+    }).filter(item => item && !/fair use|non-free/i.test(item.license))
+    const unique = candidates.find(item => !usedVisuals.has(item.thumb))
+    if (unique) {
+      usedVisuals.add(unique.thumb)
+      return unique
     }
-  }).filter(Boolean)
-  return candidates.find(item => !/fair use|non-free/i.test(item.license)) || candidates[0] || null
+  }
+  return null
 }
 
 function makeWav(buffer) {
@@ -372,11 +402,15 @@ async function makeAutomatically() {
     await writeProject({ story, stage:'story-written' })
     const scenes = story.scenes
     progress('Finding real visuals', 'Searching Wikimedia Commons separately for each scene…', 48)
-    const visuals = cached?.visuals?.length ? cached.visuals : []
-    for (let i=visuals.length;i<scenes.length;i++) {
-      const visual = await searchSceneVisual(scenes[i], topic, language).catch(()=>null)
-      visuals.push(visual)
-      progress('Finding real visuals', 'Matched ' + (i+1) + ' of ' + scenes.length + ' scenes with real media…', 48 + ((i+1)/scenes.length)*14)
+    const visuals = Array.isArray(cached?.visuals) ? [...cached.visuals] : []
+    while (visuals.length < scenes.length) visuals.push(null)
+    const usedVisuals = new Set(visuals.filter(Boolean).map(item => item.thumb))
+    for (let i=0;i<scenes.length;i++) {
+      if (visuals[i]?.thumb) continue
+      const visual = await searchSceneVisual(scenes[i], topic, language, usedVisuals).catch(()=>null)
+      visuals[i] = visual
+      const matched = visuals.filter(Boolean).length
+      progress('Finding real visuals', 'Matched ' + matched + ' of ' + scenes.length + ' scenes with distinct real images…', 48 + ((i+1)/scenes.length)*14)
       await writeProject({ visuals: [...visuals], stage:'visuals-found' })
       await sleep(250)
     }
@@ -396,6 +430,8 @@ async function makeAutomatically() {
     URL.revokeObjectURL(audioUrl)
     const duration = Math.max(15,audioDuration || voice.duration)
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
+    // Do not stretch a short narration with silent stills: scene lengths follow
+    // the real voice track, with a small minimum for readable visual beats.
     const durations = scenes.map(scene=>duration*Math.max(1,words(scene.narration))/totalWords)
     progress('Composing soundtrack', 'Creating an original ambient music bed locally…', 80)
     let music = cached?.musicBlob || null
