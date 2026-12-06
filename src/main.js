@@ -48,7 +48,32 @@ function renderVisuals(){ $('#visual-count').textContent=visuals.length+' images
 function readScenes(){return scenes.map((s,i)=>({title:s.title,text:$('#scene-'+i)?.value.trim()||s.text}))}
 function renderScenes(){ $('#scenes').innerHTML=scenes.map((s,i)=>{const v=visuals[picked[i%picked.length]];return '<article class="scene-card"><div class="scene-head"><b>SCENE 0'+(i+1)+'</b><strong>'+esc(s.title)+'</strong></div>'+(v?'<img class="scene-thumb" src="'+esc(v.thumb)+'" alt="">':'')+'<textarea id="scene-'+i+'" rows="3">'+esc(s.text)+'</textarea></article>'}).join('')}
 async function commons(t){const q=new URLSearchParams({action:'query',generator:'search',gsrsearch:t+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'12',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'1200',format:'json',origin:'*'});const r=await fetch('https://commons.wikimedia.org/w/api.php?'+q);if(!r.ok)throw Error('Commons image search failed');const d=await r.json();return Object.values(d.query?.pages||{}).map(p=>{const x=p.imageinfo?.[0],m=x?.extmetadata||{};return x?.thumburl?{title:p.title.replace(/^File:/,''),thumb:x.thumburl,original:x.url,page:x.descriptionurl,license:plain(m.LicenseShortName?.value||'Licence not stated'),artist:plain(m.Artist?.value||m.Credit?.value||'Creator not listed')}:null}).filter(Boolean).slice(0,8)}
-async function research(){const t=topic.value.trim();if(!t){status.textContent='Choose an idea or enter a topic.';return}const lang=$('#language').value,wiki=lang==='hi'?'hi':'en';$('#research').disabled=true;status.textContent='Finding research and real photos…';goStep(1);try{const q=new URLSearchParams({action:'query',generator:'search',gsrsearch:t,gsrnamespace:'0',gsrlimit:'5',prop:'extracts|info',exintro:'1',explaintext:'1',inprop:'url',format:'json',origin:'*'});const r=await fetch('https://'+wiki+'.wikipedia.org/w/api.php?'+q);if(!r.ok)throw Error('Research service unavailable');const d=await r.json();sources=Object.values(d.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0)).filter(p=>p.extract?.trim()).slice(0,5).map(p=>({title:p.title,extract:p.extract,url:p.fullurl}));if(!sources.length)throw Error('No research found. Try a more specific topic.');renderSources();$('#research-panel').classList.remove('hidden');visuals=await commons(t);picked=visuals.length?[0]:[];if(visuals.length){renderVisuals();$('#visual-panel').classList.remove('hidden')}scenes=makeScenes(t,lang);renderScenes();$('#script-panel').classList.remove('hidden');status.textContent='Research found. Review the sources, then continue.';goStep(2)}catch(e){status.textContent='Could not research: '+e.message+'. Check your connection.'}finally{$('#research').disabled=false}}
+async function research(){
+ const t=topic.value.trim();
+ if(!t){status.textContent='Choose an idea or enter a topic.';return}
+ const lang=$('#language').value,wiki=lang==='hi'?'hi':'en';
+ $('#research').disabled=true;status.textContent='Researching your topic…';goStep(1);
+ try{
+  const q=new URLSearchParams({action:'query',generator:'search',gsrsearch:t,gsrnamespace:'0',gsrlimit:'5',prop:'extracts|info',exintro:'1',explaintext:'1',inprop:'url',format:'json',origin:'*'});
+  const r=await fetch('https://'+wiki+'.wikipedia.org/w/api.php?'+q);
+  if(!r.ok)throw Error('Wikipedia returned HTTP '+r.status);
+  const d=await r.json();
+  sources=Object.values(d.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0)).filter(p=>p.extract?.trim()).slice(0,5).map(p=>({title:p.title,extract:p.extract,url:p.fullurl}));
+  if(!sources.length)throw Error('No matching articles found. Try a shorter or more specific topic.');
+  renderSources();
+  scenes=makeScenes(t,lang);renderScenes();
+  status.textContent='Research found. Now loading relevant photos…';
+  goStep(2);
+  try{
+   visuals=await commons(t);picked=visuals.length?[0]:[];
+   if(visuals.length){renderVisuals();status.textContent='Research and '+visuals.length+' photos found. Review the sources.'}
+   else status.textContent='Research found, but no matching photos were returned. You can continue with the script.';
+  }catch(mediaError){visuals=[];picked=[];status.textContent='Research found. Photo search is temporarily unavailable; you can still continue with the script.'}
+  renderScenes();
+ }catch(e){
+  status.textContent='Research failed: '+e.message+'. Check your internet connection and try again.';
+ }finally{$('#research').disabled=false}
+}
 $('#research').onclick=research
 function addContinue(target,label){const b=document.createElement('button');b.className='step-continue';b.textContent=label+' →';b.onclick=()=>goStep(target);document.querySelector(target===3?'#step-2':target===4?'#step-3':'#step-4')?.append(b)}
 addContinue(3,'Choose visuals');addContinue(4,'Write the story');addContinue(5,'Continue to editor');
