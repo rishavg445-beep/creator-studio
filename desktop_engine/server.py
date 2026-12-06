@@ -221,14 +221,15 @@ def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
     job_update(job_id, stage="Finding real visuals", progress=25, message="Searching separate visual assets for every scene.")
     visuals = []
     used: set[str] = set()
+    media_topic = next((item["title"] for item in articles if item.get("language") == "en"), articles[0]["title"] if articles else request.topic)
     for index, scene in enumerate(scenes):
         query = scene["visual_query"]
         candidates = []
         try:
             candidates = commons_search(query, 8, "video")
             candidates += commons_search(query, 8, "image")
-            candidates += commons_search(request.topic + " " + str(index + 1), 5, "video")
-            candidates += commons_search(request.topic + " " + str(index + 1), 5, "image")
+            candidates += commons_search(media_topic, 8, "video")
+            candidates += commons_search(media_topic, 8, "image")
         except Exception:
             pass
         unique = next((item for item in candidates if item["url"] not in used), None)
