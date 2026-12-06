@@ -464,10 +464,10 @@ async function makeAutomatically() {
     progress('Researching', 'Finding public source material and checking the topic…', 4)
     const sources = cached?.sources || await researchTopic(topic, language)
     await writeProject({ sources, stage:'researched' })
-    progress('Writing the story', 'Loading a private on-device language model. Its first download can take a while…', 12)
+    progress('Writing the story', 'Building a hook-first, research-grounded Shorts script…', 12)
     const story = cached?.story || await writeStory(topic, language, sources, (detail, percent) => {
-      progress('Preparing local AI', detail, 12 + Math.min(100,percent)*0.32)
-    })
+      progress('Preparing story', detail, 12 + Math.min(100,percent)*0.32)
+    }, format)
     await writeProject({ story, stage:'story-written' })
     const scenes = story.scenes
     progress('Finding real visuals', 'Searching for real video clips first, then distinct photographs…', 48)
