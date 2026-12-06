@@ -199,6 +199,23 @@ Use only facts supported by the references; do not invent dates, statistics, quo
         return None
 
 
+def choose_story_style(topic: str, sources: list[dict[str, str]]) -> str:
+    """Pick a storytelling approach from topic wording and retrieved source titles."""
+    text = (topic + " " + " ".join(item.get("title", "") for item in sources[:8])).lower()
+    rules = [
+        ("mystery / reveal / twist", ["mystery", "mysterious", "secret", "disappear", "unsolved", "strange", "unknown", " रहस्य", "गायब", "अजीब"]),
+        ("history / untold story", ["history", "historical", "ancient", "empire", "war", "king", "queen", "freedom", "इतिहास", "राजा", "रानी"]),
+        ("how it works / science explainer", ["why", "how", "science", "space", "planet", "technology", "ai", "machine", "invention", "क्यों", "कैसे", "विज्ञान", "अंतरिक्ष"]),
+        ("real-life mini documentary", ["biography", "life of", "story of", "journey", "discovery", "inventor", "founder", "athlete", "जीवन", "कहानी"]),
+        ("how it is made / behind the scenes", ["how made", "manufacturing", "factory", "process", "inside", "production", "बनता", "निर्माण"]),
+        ("business / money explainer", ["business", "company", "economy", "money", "market", "startup", "success", "finance", "व्यापार", "पैसा", "शेयर"]),
+    ]
+    for style, keywords in rules:
+        if any(word in text for word in keywords):
+            return style
+    return "curiosity / surprising facts"
+
+
 def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
     job_update(job_id, status="running", stage="Researching topic", progress=5, message="Searching Wikipedia and current news sources.")
     articles = wiki_search(request.topic, request.language)
@@ -207,15 +224,16 @@ def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
     research_ok = bool(articles or news)
     job_update(job_id, stage="Building the story", progress=18,
                message=f"Found {len(articles)} reference articles and {len(news)} news items.")
+    sources = articles + news
+    selected_style = choose_story_style(request.topic, sources) if request.style == "auto" else request.style
     count = {1: 5, 2: 6, 3: 8, 4: 9, 5: 10}[request.target_minutes]
-    scenes = ollama_scenes(request.topic, request.language, request.style, count, request.target_minutes, sources) if request.use_ollama else None
+    scenes = ollama_scenes(request.topic, request.language, selected_style, count, request.target_minutes, sources) if request.use_ollama else None
     ai_used = bool(scenes)
     if not scenes:
         scenes = make_fallback_scenes(request.topic, request.language, count)
     project_id = str(uuid.uuid4())
     folder = WORK / project_id
     folder.mkdir(parents=True, exist_ok=True)
-    sources = articles + news
     (folder / "research.json").write_text(json.dumps(sources, ensure_ascii=False, indent=2), encoding="utf-8")
     (folder / "storyboard.json").write_text(json.dumps(scenes, ensure_ascii=False, indent=2), encoding="utf-8")
     job_update(job_id, stage="Finding real visuals", progress=25, message="Searching separate visual assets for every scene.")
@@ -243,7 +261,7 @@ def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
     project = {
         "id": project_id, "topic": request.topic, "language": request.language,
         "format": request.format, "target_minutes": request.target_minutes,
-        "style": request.style, "created_at": time.time(),
+        "style": selected_style, "style_auto_selected": request.style == "auto", "created_at": time.time(),
         "research": sources, "research_ok": research_ok,
         "research_note": "References found." if research_ok else "No exact article match. You can still build an outline; verify facts before publishing.",
         "scenes": scenes, "visuals": visuals, "ai_story": ai_used,
