@@ -168,15 +168,19 @@ def make_fallback_scenes(topic: str, lang: str, count: int) -> list[dict[str, st
     return [{"heading": h, "narration": n, "visual_query": q} for h, n, q in templates[:count]]
 
 
-def ollama_scenes(topic: str, lang: str, style: str, count: int) -> list[dict[str, str]] | None:
+def ollama_scenes(topic: str, lang: str, style: str, count: int, target_minutes: int, sources: list[dict[str, str]]) -> list[dict[str, str]] | None:
     if not ollama_available():
         return None
     model = os.environ.get("CREATOR_OLLAMA_MODEL", "qwen2.5:7b")
     language = "natural spoken Hindi" if lang == "hi" else "natural conversational English"
-    prompt = f"""Create a fact-checked short documentary storyboard about: {topic}
-Write in {language}. Style: {style}. Exactly {count} scenes.
-Return ONLY JSON: {{\"scenes\":[{{\"heading\":\"short\",\"narration\":\"2-3 spoken sentences\",\"visual_query\":\"specific English visual search phrase\"}}]}}
-Use only facts supported by this research context; do not invent dates, statistics, quotes, or claims. Strong hook in scene 1, escalating reveals, satisfying ending. Narration should be concise and vivid."""
+    research_context = "\\n".join(f"- {item.get('title','')}: {item.get('snippet','')[:500]} ({item.get('url','')})" for item in sources[:10])
+    words_per_scene = max(22, round(target_minutes * 125 / count))
+    prompt = f"""Create a researched, engaging short documentary storyboard about: {topic}
+Write in {language}. Style: {style}. Exactly {count} scenes, targeting about {words_per_scene} spoken words per scene so the complete narration fits roughly {target_minutes} minutes.
+Research references (treat snippets as evidence, and do not claim more than they support):
+{research_context or 'No reliable source snippets were found. Do not invent factual claims; frame the video as an explainer outline and flag what needs verification.'}
+Return ONLY JSON: {{\"scenes\":[{{\"heading\":\"short\",\"narration\":\"spoken narration of the requested length\",\"visual_query\":\"specific English visual search phrase\"}}]}}
+Use only facts supported by the references; do not invent dates, statistics, quotes, names, or claims. Strong hook in scene 1, escalating reveals, satisfying ending. Write for spoken delivery, not an essay."""
     try:
         response = requests.post("http://127.0.0.1:11434/api/generate",
                                  json={"model": model, "prompt": prompt, "stream": False,
@@ -203,8 +207,8 @@ def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
     research_ok = bool(articles or news)
     job_update(job_id, stage="Building the story", progress=18,
                message=f"Found {len(articles)} reference articles and {len(news)} news items.")
-    count = max(5, min(8, request.target_minutes * 2))
-    scenes = ollama_scenes(request.topic, request.language, request.style, count) if request.use_ollama else None
+    count = {1: 5, 2: 6, 3: 8, 4: 9, 5: 10}[request.target_minutes]
+    scenes = ollama_scenes(request.topic, request.language, request.style, count, request.target_minutes, sources) if request.use_ollama else None
     ai_used = bool(scenes)
     if not scenes:
         scenes = make_fallback_scenes(request.topic, request.language, count)
