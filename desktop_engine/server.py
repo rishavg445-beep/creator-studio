@@ -339,6 +339,8 @@ def render_project(project_id: str, job_id: str) -> None:
     music_path = folder / "music.wav"
     seconds = max(30, project["target_minutes"] * 60)
     create_music(music_path, seconds)
+    encoder_info = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    use_nvenc = bool(shutil.which("nvidia-smi")) and "h264_nvenc" in encoder_info
     job_update(job_id, stage="Rendering video", progress=45, message="FFmpeg is assembling scenes, motion, voice and music. Hardware encoder: " + ("NVIDIA NVENC" if use_nvenc else "CPU H.264") + ".")
     width, height = (1080, 1920) if project["format"] == "short" else ((1920, 1080) if project["format"] == "youtube" else (1080, 1080))
     scene_seconds = max(5, seconds / len(downloaded))
@@ -369,8 +371,6 @@ def render_project(project_id: str, job_id: str) -> None:
         music_index = audio_inputs
         filters.append(f"[{music_index}:a]volume=0.18[aout]")
     output = folder / "creator-studio-final.mp4"
-    encoder_info = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
-    use_nvenc = bool(shutil.which("nvidia-smi")) and "h264_nvenc" in encoder_info
     cmd += ["-filter_complex", ";".join(filters), "-map", "[vout]", "-map", "[aout]", "-t", str(seconds)]
     if use_nvenc:
         cmd += ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "21"]
