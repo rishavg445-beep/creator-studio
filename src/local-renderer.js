@@ -30,9 +30,11 @@ function drawCover(ctx, media, width, height, progress = 0) {
   const sw = media.videoWidth || media.naturalWidth || media.width
   const sh = media.videoHeight || media.naturalHeight || media.height
   if (!sw || !sh) return
-  const scale = Math.max(width / sw, height / sh) * (1.02 + progress * 0.07)
+  const movingFootage = media.tagName === 'VIDEO'
+  const motionScale = movingFootage ? 1 : (1.02 + progress * 0.07)
+  const scale = Math.max(width / sw, height / sh) * motionScale
   const dw = sw * scale, dh = sh * scale
-  const x = (width - dw) / 2 - progress * width * 0.025
+  const x = (width - dw) / 2 - (movingFootage ? 0 : progress * width * 0.025)
   const y = (height - dh) / 2
   ctx.drawImage(media, x, y, dw, dh)
 }
@@ -156,12 +158,12 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
     } else if (clip.kind === 'video') {
       if (!clip.url) throw new Error('Re-upload "' + clip.name + '" before exporting.')
       const video = document.createElement('video')
+      video.crossOrigin = 'anonymous'
       video.src = clip.url
       video.preload = 'auto'
       video.playsInline = true
-      video.muted = false
+      video.muted = true
       await waitForMedia(video)
-      await connectAudio(video, 0.35)
       prepared.push({ clip, duration, media: video })
       mediaElements.push(video)
     } else prepared.push({ clip, duration, media: null })
