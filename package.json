@@ -12,6 +12,8 @@
     "vite": "^6.4.1"
   },
   "dependencies": {
-    "mediabunny": "^1.65.2"
+    "mediabunny": "^1.65.2",
+    "@mlc-ai/web-llm": "^0.2.89",
+    "kokoro-js": "^1.2.1"
   }
 }
