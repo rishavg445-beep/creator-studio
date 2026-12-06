@@ -601,7 +601,6 @@ window.addEventListener('creator:auto-render', async event => {
     button.disabled = true;
     statusEl.textContent = 'Assembling your finished video on this phone…';
     let audioContext = detail.audioContext || null;
-    const ownsAudioContext = !audioContext;
     try {
       if (!audioContext) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
