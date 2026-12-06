@@ -6,6 +6,55 @@ let localEngine = null
 let ttsEngine = null
 let activeObjectUrl = null
 
+// Persistent project storage (IndexedDB survives refreshes and browser restarts).
+const PROJECT_DB = 'creator-studio-projects';
+const PROJECT_KEY = 'current-auto-project';
+let savedProject = null;
+function openProjectDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PROJECT_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('projects');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function readProject() {
+  const db = await openProjectDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('projects', 'readonly').objectStore('projects').get(PROJECT_KEY);
+    request.onsuccess = () => { db.close(); resolve(request.result || null); };
+    request.onerror = () => { db.close(); reject(request.error); };
+  });
+}
+async function writeProject(project) {
+  savedProject = { ...(savedProject || {}), ...project, updatedAt: new Date().toISOString() };
+  try {
+    const db = await openProjectDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').put(savedProject, PROJECT_KEY);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  } catch (error) {
+    console.warn('Creator Studio could not save this project locally:', error);
+    $('#auto-message').textContent = 'Warning: this browser could not save a recovery copy. Keep the tab open and download your video when finished.';
+  }
+}
+async function clearProject() {
+  const db = await openProjectDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.objectStore('projects').delete(PROJECT_KEY);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+  savedProject = null;
+}
+
 const panel = document.createElement('section')
 panel.className = 'auto-producer'
 panel.innerHTML = `
@@ -13,7 +62,7 @@ panel.innerHTML = `
     <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
     <span class="auto-pill">No paid API</span>
   </div>
-  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button>
+  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button><button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Your topic and media stay on your device.</p>
   <div id="auto-progress" class="auto-progress" hidden><div class="auto-progress-head"><b id="auto-phase">Preparing</b><span id="auto-percent">0%</span></div><div class="auto-track"><i id="auto-bar"></i></div><p id="auto-detail" aria-live="polite"></p></div>
   <div id="auto-result" class="auto-result" hidden><div class="auto-result-head"><b>Your finished video</b><span>MP4</span></div><video id="auto-video" controls playsinline></video><a id="auto-download" class="auto-download" download="creator-studio-video.mp4">Download finished video ↓</a></div>
@@ -26,7 +75,7 @@ const style = document.createElement('style')
 style.textContent = `
 .auto-producer{margin:18px 0;padding:18px;border:1px solid #4a3570;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#382052 0%,#171321 48%,#101019 100%);color:#f8f5ff;box-shadow:0 14px 38px #0005}
 .auto-producer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.auto-eyebrow{font-size:9px;letter-spacing:.16em;font-weight:900;color:#c29aff}.auto-producer h2{font-size:20px;letter-spacing:-.04em;margin:6px 0}.auto-producer-top p{font-size:11px;line-height:1.5;color:#c2bacd;margin:0}.auto-pill{white-space:nowrap;border:1px solid #7554a0;background:#2b2040;color:#decaff;border-radius:30px;padding:6px 9px;font-size:9px;font-weight:800}
-.auto-primary{width:100%;margin-top:16px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
+.auto-primary{width:100%;margin-top:16px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
 .auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
 `
 document.head.append(style)
@@ -215,6 +264,8 @@ async function waitForEditor() {
 }
 
 function showFinished(blob) {
+  writeProject({ stage:'complete', outputBlob:blob });
+  $('#auto-discard').hidden = false;
   const result = $('#auto-result')
   const shell = document.querySelector('.shell')
   const firstStep = $('#step-1')
@@ -237,7 +288,7 @@ function showFinished(blob) {
 
 window.addEventListener('creator:auto-result', event => {
   const blob = event.detail?.blob
-  if (blob) showFinished(blob)
+  if (blob) { writeProject({ stage:'complete', outputBlob:blob }); showFinished(blob); }
 })
 window.addEventListener('creator:auto-error', event => fail(event.detail?.message || 'Automatic rendering failed.'))
 
@@ -252,26 +303,32 @@ async function makeAutomatically() {
   }
   button.disabled = true
   $('#auto-result').hidden = true
+  const cached = savedProject && savedProject.topic === topic && savedProject.language === language ? savedProject : null
   try {
+    await writeProject({ topic, language, stage:'researching', outputBlob:null })
     progress('Researching', 'Finding public source material and checking the topic…', 4)
-    const sources = await researchTopic(topic, language)
+    const sources = cached?.sources || await researchTopic(topic, language)
+    await writeProject({ sources, stage:'researched' })
     progress('Writing the story', 'Loading a private on-device language model. Its first download can take a while…', 12)
-    const story = await writeStory(topic, language, sources, (detail, percent) => {
+    const story = cached?.story || await writeStory(topic, language, sources, (detail, percent) => {
       progress('Preparing local AI', detail, 12 + Math.min(100,percent)*0.32)
     })
+    await writeProject({ story, stage:'story-written' })
     const scenes = story.scenes
     progress('Finding real visuals', 'Searching Wikimedia Commons separately for each scene…', 48)
-    const visuals = []
-    for (let i=0;i<scenes.length;i++) {
+    const visuals = cached?.visuals?.length ? cached.visuals : []
+    for (let i=visuals.length;i<scenes.length;i++) {
       const visual = await searchSceneVisual(scenes[i], topic, language).catch(()=>null)
       visuals.push(visual)
       progress('Finding real visuals', 'Matched ' + (i+1) + ' of ' + scenes.length + ' scenes with real media…', 48 + ((i+1)/scenes.length)*14)
+      await writeProject({ visuals: [...visuals], stage:'visuals-found' })
       await sleep(250)
     }
     if (!visuals.some(Boolean)) throw new Error('No usable real images were found for this topic. Try a more visual topic.')
     progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
     const narration = scenes.map(scene=>scene.narration).join('\n\n')
-    const voice = await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
+    const voice = cached?.audioBlob ? { blob:cached.audioBlob, duration:cached.voiceDuration || Math.max(12,words(narration)*0.43) } : await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
+    await writeProject({ audioBlob:voice.blob, voiceDuration:voice.duration, stage:'voice-ready' })
     const audioUrl = URL.createObjectURL(voice.blob)
     const audioDuration = await new Promise(resolve=>{
       const audio = new Audio(audioUrl); let done=false
@@ -285,8 +342,10 @@ async function makeAutomatically() {
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
     const durations = scenes.map(scene=>duration*Math.max(1,words(scene.narration))/totalWords)
     progress('Composing soundtrack', 'Creating an original ambient music bed locally…', 80)
-    let music = null
-    try { music = await makeOriginalMusic(duration) } catch (musicError) { console.warn('Original music bed unavailable:', musicError) }
+    let music = cached?.musicBlob || null
+    if (!cached?.musicBlob) { try { music = await makeOriginalMusic(duration) } catch (musicError) { console.warn('Original music bed unavailable:', musicError) } }
+    const projectDurations = durations
+    await writeProject({ musicBlob:music, durations:projectDurations, stage:'ready-to-render' })
     await waitForEditor()
     const host = $('#mobile-editor')
     host.classList.remove('hidden')
@@ -303,13 +362,46 @@ async function makeAutomatically() {
         visuals,
         audioBlob:voice.blob,
         musicBlob:music,
-        durations
+        durations:projectDurations
       }
     }))
   } catch (error) {
+    await writeProject({ stage:'interrupted', lastError:error.message || 'Something went wrong during production.' })
     fail(error.message || 'Something went wrong during production.')
     $('#mobile-editor')?.classList.remove('hidden')
   }
 }
 
 $('#auto-make')?.addEventListener('click', makeAutomatically)
+
+
+// Restore the last project automatically after a refresh.
+(async () => {
+  try {
+    savedProject = await readProject();
+    if (!savedProject) return;
+    const topicField = $('#topic');
+    if (topicField && savedProject.topic) topicField.value = savedProject.topic;
+    if ($('#language') && savedProject.language) $('#language').value = savedProject.language;
+    $('#auto-discard').hidden = false;
+    if (savedProject.outputBlob) {
+      showFinished(savedProject.outputBlob);
+      $('#auto-message').textContent = 'Your previous finished video has been recovered from this browser.';
+    } else {
+      $('#auto-make').textContent = '↻ Resume saved project';
+      const stageNames = { researching:'research', researched:'research complete', 'story-written':'script saved', 'visuals-found':'visuals saved', 'voice-ready':'voiceover saved', 'ready-to-render':'ready to render', interrupted:'saved progress' };
+      $('#auto-message').textContent = 'Saved project recovered (' + (stageNames[savedProject.stage] || 'progress saved') + '). Tap Resume to continue without repeating completed stages.';
+    }
+  } catch (error) {
+    console.warn('Could not restore Creator Studio project:', error);
+  }
+})();
+$('#auto-discard')?.addEventListener('click', async () => {
+  if (!window.confirm('Delete the saved project from this browser and start fresh?')) return;
+  await clearProject().catch(error => console.warn(error));
+  $('#auto-result').hidden = true;
+  $('#auto-progress').hidden = true;
+  $('#auto-discard').hidden = true;
+  $('#auto-make').textContent = '✦ Make my video automatically';
+  $('#auto-message').textContent = 'Saved project cleared. Choose a topic to start again.';
+});
