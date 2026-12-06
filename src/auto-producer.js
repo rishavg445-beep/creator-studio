@@ -10,7 +10,7 @@ let activeObjectUrl = null
 const PROJECT_DB = 'creator-studio-projects';
 const PROJECT_KEY = 'current-auto-project';
 let savedProject = null;
-const PRODUCTION_VERSION = 4;
+const PRODUCTION_VERSION = 5;
 function openProjectDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(PROJECT_DB, 1);
@@ -113,7 +113,7 @@ async function researchTopic(topic, language) {
   const wiki = language === 'hi' ? 'hi' : 'en'
   const query = new URLSearchParams({
     action:'query', generator:'search', gsrsearch:topic, gsrnamespace:'0', gsrprop:'', gsrlimit:'8',
-    prop:'extracts|info', exchars:'5000', explaintext:'1', inprop:'url',
+    prop:'extracts|info|langlinks', exchars:'5000', explaintext:'1', inprop:'url', lllang:'en', lllimit:'1',
     format:'json', origin:'*'
   })
   const response = await fetch('https://' + wiki + '.wikipedia.org/w/api.php?' + query)
@@ -123,7 +123,7 @@ async function researchTopic(topic, language) {
     .sort((a,b)=>(a.index||0)-(b.index||0))
     .filter(page => page.extract?.trim())
     .slice(0,8)
-    .map(page => ({ title:page.title, extract:clean(page.extract).slice(0,4200), url:page.fullurl || 'https://' + wiki + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g,'_')) }))
+    .map(page => ({ title:page.title, englishTitle:page.langlinks?.[0]?.title || page.title, extract:clean(page.extract).slice(0,4200), url:page.fullurl || 'https://' + wiki + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g,'_')) }))
   if (!sources.length) throw new Error('No reliable article matched this topic. Try a more specific topic.')
   return sources
 }
@@ -152,9 +152,10 @@ function parseJson(text) {
 }
 
 function makeMobileSafeStory(topic, language, sources, format = 'auto') {
+  const englishTopic = sources.find(source => source.englishTitle)?.englishTitle || topic
   const facts = sources.flatMap(source => clean(source.extract)
     .split(/(?<=[.!?।])\s+/)
-    .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
+    .map(sentence => ({ sentence:sentence.trim(), source:source.title, visualSource:source.englishTitle || source.title }))
     .filter(item => item.sentence.length > 48 && item.sentence.length < 560))
     .filter((item,index,array) => array.findIndex(other => other.sentence === item.sentence) === index)
     .slice(0, 10)
@@ -187,9 +188,9 @@ function makeMobileSafeStory(topic, language, sources, format = 'auto') {
     : ['The question','The background','First clue','The turning point','What happens next','The key detail','The bigger picture','The takeaway']
   const chosen = facts.slice(0, 6)
   const scenes = [
-    { title:'The hook', narration:lines.hook, caption:captions[0], visual_query:`${topic} overview` }
+    { title:'The hook', narration:lines.hook, caption:captions[0], visual_query:`${englishTopic} overview` }
   ]
-  scenes.push({ title:'The setup', narration:lines.setup + ' ' + chosen[0].sentence, caption:captions[1], sourceTitle:chosen[0].source, visual_query:`${topic} ${chosen[0].source}` })
+  scenes.push({ title:'The setup', narration:lines.setup + ' ' + chosen[0].sentence, caption:captions[1], sourceTitle:chosen[0].source, visual_query:`${englishTopic} ${chosen[0].visualSource}` })
   chosen.slice(1,5).forEach((fact,index) => {
     const lead = index === 2 ? lines.pivot + ' ' : ''
     scenes.push({
@@ -197,11 +198,11 @@ function makeMobileSafeStory(topic, language, sources, format = 'auto') {
       narration:lead + fact.sentence,
       caption:fact.sentence.split(/\s+/).slice(0,7).join(' '),
       sourceTitle:fact.source,
-      visual_query:`${topic} ${fact.source} ${fact.sentence.slice(0,100)}`.slice(0,220)
+      visual_query:`${englishTopic} ${fact.visualSource}`.slice(0,220)
     })
   })
   const last = chosen[5] || chosen[chosen.length-1]
-  scenes.push({ title:'The takeaway', narration:lines.reveal + ' ' + last.sentence + ' ' + lines.close, caption:captions[7], sourceTitle:last.source, visual_query:`${topic} ${last.source}` })
+  scenes.push({ title:'The takeaway', narration:lines.reveal + ' ' + last.sentence + ' ' + lines.close, caption:captions[7], sourceTitle:last.source, visual_query:`${englishTopic} ${last.visualSource}` })
   const totalWords = scenes.reduce((sum,scene)=>sum+words(scene.narration),0)
   if (totalWords < 100) throw new Error('The research material is too thin for a quality 45–60 second Short. Try a more specific topic.')
   return { title:String(topic).slice(0,90), format:mode, scenes }
@@ -258,40 +259,73 @@ ${evidence}`
 }
 
 async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()) {
-  // Search broadly enough to return a pool, then select a different licensed
-  // image for each scene instead of reusing the same first search result.
+  // Commons is queried with English article titles even when narration is Hindi.
+  // Its search index is substantially stronger for English file descriptions.
   const queries = [
     String(scene.visual_query || '').slice(0,180),
     [topic, scene.sourceTitle || ''].filter(Boolean).join(' ').slice(0,180),
     String(topic || '').slice(0,120)
   ].filter((query,index,array) => query && array.indexOf(query) === index)
+  let lastError = null
+
   for (const queryText of queries) {
-    const params = new URLSearchParams({
-      action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'18',
-      prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
-    })
-    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
-    if (!response.ok) continue
-    const data = await response.json()
-    const candidates = Object.values(data.query?.pages || {}).map(page => {
-      const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
-      if (!info?.thumburl || !info?.descriptionurl) return null
-      return {
-        title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
-        thumb:info.thumburl, original:info.url, page:info.descriptionurl,
-        license:clean(meta.LicenseShortName?.value || 'Licence not stated'),
-        artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+    try {
+      const params = new URLSearchParams({
+        action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'24',
+        prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
+      })
+      const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+      if (!response.ok) { lastError = new Error('Wikimedia Commons HTTP ' + response.status); continue }
+      const data = await response.json()
+      const candidates = Object.values(data.query?.pages || {}).map(page => {
+        const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
+        if (!info?.thumburl || !info?.descriptionurl) return null
+        const license = clean(meta.LicenseShortName?.value || '')
+        if (!license || /fair use|non-free|all rights reserved/i.test(license)) return null
+        return {
+          type:'image', title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
+          thumb:info.thumburl, original:info.url, page:info.descriptionurl,
+          license, artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+        }
+      }).filter(Boolean)
+      const unique = candidates.find(item => !usedVisuals.has(item.original || item.thumb))
+      if (unique) {
+        usedVisuals.add(unique.original || unique.thumb)
+        return unique
       }
-    }).filter(item => item && !/fair use|non-free/i.test(item.license))
-    const unique = candidates.find(item => !usedVisuals.has(item.thumb))
-    if (unique) {
-      usedVisuals.add(unique.thumb)
-      return unique
-    }
+    } catch (error) { lastError = error }
   }
+
+  // Independent, no-key fallback. Only commercial-compatible open licences are accepted.
+  for (const queryText of queries) {
+    try {
+      const params = new URLSearchParams({
+        q:queryText, page_size:'20', license:'cc0,pdm,by,by-sa'
+      })
+      const response = await fetch('https://api.openverse.org/v1/images/?' + params)
+      if (!response.ok) { lastError = new Error('Openverse HTTP ' + response.status); continue }
+      const data = await response.json()
+      const candidates = (data.results || []).map(item => {
+        const license = String(item.license || '').toLowerCase()
+        if (!item.thumbnail || !item.url || !item.foreign_landing_url) return null
+        if (!['cc0','pdm','by','by-sa'].includes(license)) return null
+        return {
+          type:'image', title:String(item.title || 'Openverse image'),
+          thumb:item.thumbnail, original:item.url, page:item.foreign_landing_url,
+          license:(item.license || '').toUpperCase() + (item.license_version ? ' ' + item.license_version : ''),
+          artist:String(item.creator || 'Creator not listed')
+        }
+      }).filter(Boolean)
+      const unique = candidates.find(item => !usedVisuals.has(item.original || item.thumb))
+      if (unique) {
+        usedVisuals.add(unique.original || unique.thumb)
+        return unique
+      }
+    } catch (error) { lastError = error }
+  }
+  if (lastError) console.warn('No visual match for', scene.title, lastError)
   return null
 }
-
 
 async function searchSceneVideo(scene, topic, usedVisuals = new Set()) {
   const queryText = String(scene.visual_query || topic || '').slice(0,150)
@@ -331,7 +365,7 @@ async function searchSceneMedia(scene, topic, language, usedVisuals, allowVideo)
     if (video) return video
   }
   const image = await searchSceneVisual(scene, topic, language, usedVisuals)
-  return image ? { ...image, type:'image' } : null
+  return image || null
 }
 
 function makeWav(buffer) {
@@ -480,7 +514,7 @@ async function makeAutomatically() {
     for (let i=0;i<scenes.length;i++) {
       if (visuals[i]?.thumb) continue
       const allowVideo = videoCount < 3 && [1,2,4,5].includes(i)
-      const visual = await searchSceneMedia(scenes[i], topic, language, usedVisuals, allowVideo).catch(()=>null)
+      const visual = await searchSceneMedia(scenes[i], sources.find(source => source.englishTitle)?.englishTitle || topic, language, usedVisuals, allowVideo).catch(error=>{ console.warn('Scene media search failed:', error); return null })
       visuals[i] = visual
       if (visual?.type === 'video') videoCount++
       const matched = visuals.filter(Boolean).length
