@@ -288,7 +288,23 @@ async function makeVoice(text, language, onProgress) {
   }
   const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
   const names = Array.isArray(listed) ? listed.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean) : Object.keys(listed)
-  const voice = (language === 'hi' || language === 'hinglish') ? (names.find(name => name.startsWith('hf_')) || 'hf_alpha') : (names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart')
+  const isHindi = language === 'hi' || language === 'hinglish'
+  let voice
+  if (isHindi) {
+    // kokoro-js 1.2.x ships an English-only validation whitelist even though
+    // the ONNX model repository contains the official Hindi voice embeddings.
+    // Permit the official Hindi voice IDs and let Transformers.js fetch hf_alpha.bin.
+    if (typeof ttsEngine._validate_voice === 'function') {
+      const originalValidate = ttsEngine._validate_voice.bind(ttsEngine)
+      ttsEngine._validate_voice = voiceId => {
+        if (['hf_alpha','hf_beta','hm_omega','hm_psi'].includes(voiceId)) return 'h'
+        return originalValidate(voiceId)
+      }
+    }
+    voice = 'hf_alpha'
+  } else {
+    voice = names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart'
+  }
   onProgress('Generating natural neural narration…', 8)
   const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
   if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
