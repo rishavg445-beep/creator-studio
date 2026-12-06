@@ -145,14 +145,22 @@ function parseJson(text) {
 async function writeStory(topic, language, sources, onProgress) {
   const engine = await getLocalWriter(onProgress)
   const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish primarily in Devanagari, keeping familiar English terms in Latin script.' : 'Write natural spoken English.'
-  const evidence = sources.map((source,i) => 'SOURCE ' + (i+1) + ': ' + source.title + '\n' + source.extract + '\nURL: ' + source.url).join('\n\n')
-  const prompt = `You are a careful short-documentary video writer. Create a compelling 35-55 second vertical-video script about: ${topic}.
+  // Keep the prompt comfortably below the 4,096-token context limit of the
+  // smallest supported local models. Wikipedia extracts can be very long.
+  const compactSources = sources.slice(0, 3).map(source => ({
+    title: String(source.title || '').slice(0, 100),
+    extract: clean(source.extract).slice(0, 650),
+    url: String(source.url || '').slice(0, 180)
+  }))
+  const evidence = compactSources.map((source,i) => 'SOURCE ' + (i+1) + ': ' + source.title + '\\n' + source.extract + '\\nURL: ' + source.url).join('\\n\\n')
+  const safeTopic = String(topic || '').slice(0, 180)
+  const prompt = `Write a factual 35-55 second vertical documentary video about: ${safeTopic}.
 LANGUAGE: ${languageInstruction}
-Use only facts supported by the source excerpts. Do not invent numbers, dates, quotes, events or causal claims. If evidence is thin, keep claims cautious. Avoid generic filler and engagement bait.
-Return ONLY valid JSON with this exact shape:
-{"title":"short video title","scenes":[{"title":"short scene heading","narration":"spoken narration, 1-2 short sentences","caption":"very short on-screen caption, max 7 words","visual_query":"specific English search phrase for a documentary photo"}]}
-Create 5 scenes: an arresting opening, context, two factual story beats, and a memorable conclusion. Narration across all scenes should total roughly 85-115 words. Make each scene distinct. Captions should be concise. Visual queries must describe visible subjects, places or objects, not abstract concepts.
-SOURCE MATERIAL:
+Use only facts in the sources. Do not invent dates, numbers, quotes or causes. Be cautious where evidence is limited.
+Return ONLY valid JSON:
+{"title":"short title","scenes":[{"title":"short heading","narration":"1-2 spoken sentences","caption":"max 7 words","visual_query":"specific visible subject/place/object in English"}]}
+Create exactly 5 distinct scenes: hook, context, two factual beats, conclusion. Total narration: 85-115 words. Keep captions and visual queries concise.
+SOURCES:
 ${evidence}`
   const response = await engine.chat.completions.create({
     messages:[
