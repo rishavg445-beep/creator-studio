@@ -142,7 +142,38 @@ function parseJson(text) {
   throw new Error('The local writing model returned an unreadable script. Please retry.')
 }
 
+function makeMobileSafeStory(topic, language, sources) {
+  const facts = sources.flatMap(source => clean(source.extract)
+    .split(/(?<=[.!?।])\\s+/)
+    .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
+    .filter(item => item.sentence.length > 35 && item.sentence.length < 420))
+    .slice(0, 5)
+  if (!facts.length) throw new Error('The research sources did not contain enough readable facts to build a safe mobile script.')
+  const hindi = language === 'hi' || language === 'hinglish'
+  const intro = hindi ? `${topic} के बारे में कुछ महत्वपूर्ण बातें जानिए।` : `Here are five important things to know about ${topic}.`
+  const outro = hindi ? 'इन तथ्यों से इस विषय की बेहतर समझ मिलती है।' : 'These facts help explain why this subject matters.'
+  const captions = hindi ? ['एक नज़र में','पृष्ठभूमि','महत्वपूर्ण तथ्य','एक और तथ्य','याद रखने वाली बात'] : ['The big picture','Background','Key fact','Another detail','What to remember']
+  const scenes = Array.from({length:5}, (_, index) => {
+    const fact = facts[index % facts.length]
+    const narration = index === 0 ? intro + ' ' + fact.sentence : index === 4 ? fact.sentence + ' ' + outro : fact.sentence
+    return {
+      title: index === 0 ? 'Introduction' : index === 4 ? 'Conclusion' : 'Fact ' + (index + 1),
+      narration,
+      caption: captions[index],
+      visual_query: `${topic} ${fact.source || ''}`.trim().slice(0,180)
+    }
+  })
+  return { title:String(topic).slice(0,90), scenes }
+}
+
 async function writeStory(topic, language, sources, onProgress) {
+  // Android WebGPU currently exposes an adapter on some devices but MLCEngine
+  // can stall while compiling its ARM backend. Avoid that unreliable path.
+  const isAndroid = /Android/i.test(navigator.userAgent || '')
+  if (isAndroid) {
+    onProgress?.('Mobile compatibility mode', 'Building a source-grounded script without the unstable WebGPU model…', 100)
+    return makeMobileSafeStory(topic, language, sources)
+  }
   const engine = await getLocalWriter(onProgress)
   const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish primarily in Devanagari, keeping familiar English terms in Latin script.' : 'Write natural spoken English.'
   // Keep the prompt comfortably below the 4,096-token context limit of the
@@ -247,7 +278,8 @@ async function makeVoice(text, language, onProgress) {
   if (!ttsEngine) {
     onProgress('Loading neural voice engine…', 0)
     const { KokoroTTS } = await import('kokoro-js')
-    const device = navigator.gpu ? 'webgpu' : 'wasm'
+    // Prefer WASM on Android: it avoids fragile mobile WebGPU driver paths.
+    const device = navigator.gpu && !/Android/i.test(navigator.userAgent || '') ? 'webgpu' : 'wasm'
     ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
       dtype: device === 'webgpu' ? 'fp32' : 'q8',
       device,
