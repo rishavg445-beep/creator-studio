@@ -10,6 +10,7 @@ let activeObjectUrl = null
 const PROJECT_DB = 'creator-studio-projects';
 const PROJECT_KEY = 'current-auto-project';
 let savedProject = null;
+const PRODUCTION_VERSION = 3;
 function openProjectDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(PROJECT_DB, 1);
@@ -27,7 +28,7 @@ async function readProject() {
   });
 }
 async function writeProject(project) {
-  savedProject = { ...(savedProject || {}), ...project, updatedAt: new Date().toISOString() };
+  savedProject = { ...(savedProject || {}), ...project, productionVersion:PRODUCTION_VERSION, updatedAt: new Date().toISOString() };
   try {
     const db = await openProjectDb();
     await new Promise((resolve, reject) => {
@@ -169,7 +170,7 @@ function makeMobileSafeStory(topic, language, sources) {
     scenes.push({
       title:'Story beat ' + (index+1),
       narration:fact.sentence,
-      caption:captions[Math.min(index+1,captions.length-2)],
+      caption:fact.sentence.split(/\\s+/).slice(0,7).join(' '),
       sourceTitle:fact.source,
       visual_query:`${topic} ${fact.source || ''} ${fact.sentence.slice(0,100)}`.trim().slice(0,220)
     })
@@ -389,9 +390,12 @@ async function makeAutomatically() {
   }
   button.disabled = true
   $('#auto-result').hidden = true
-  const cached = savedProject && savedProject.topic === topic && savedProject.language === language ? savedProject : null
+  const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language ? savedProject : null
   try {
-    await writeProject({ topic, language, stage:'researching', outputBlob:null })
+    await writeProject({
+      topic, language, stage:'researching', outputBlob:null,
+      ...(!cached ? { sources:null, story:null, visuals:[], audioBlob:null, voiceDuration:null, musicBlob:null, durations:null } : {})
+    })
     progress('Researching', 'Finding public source material and checking the topic…', 4)
     const sources = cached?.sources || await researchTopic(topic, language)
     await writeProject({ sources, stage:'researched' })
