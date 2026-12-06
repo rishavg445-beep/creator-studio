@@ -53,7 +53,7 @@ async function researchTopic(topic, language) {
   const wiki = language === 'hi' ? 'hi' : 'en'
   const query = new URLSearchParams({
     action:'query', generator:'search', gsrsearch:topic, gsrnamespace:'0', gsrprop:'', gsrlimit:'6',
-    prop:'extracts|info', exintro:'1', explaintext:'1', explaintext:'1', inprop:'url',
+    prop:'extracts|info', exintro:'1', explaintext:'1', inprop:'url',
     format:'json', origin:'*'
   })
   const response = await fetch('https://' + wiki + '.wikipedia.org/w/api.php?' + query)
@@ -170,7 +170,7 @@ function makeWav(buffer) {
 async function makeOriginalMusic(duration) {
   const sampleRate = 24000
   const length = Math.max(1,Math.ceil(sampleRate*duration))
-  const buffer = new AudioContext().createBuffer(1,length,sampleRate)
+  const buffer = new OfflineAudioContext(1,length,sampleRate).createBuffer(1,length,sampleRate)
   const data = buffer.getChannelData(0)
   const chords = [[110,164.81,220],[98,146.83,196],[130.81,196,261.63],[87.31,130.81,174.61]]
   for(let i=0;i<length;i++){
@@ -195,7 +195,9 @@ async function makeVoice(text, language, onProgress) {
       progress_callback: report => onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100)
     })
   }
-  const voice = language === 'hi' ? 'hf_alpha' : 'af_heart'
+  const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
+  const names = Array.isArray(listed) ? listed.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean) : Object.keys(listed)
+  const voice = language === 'hi' ? (names.find(name => name.startsWith('hf_')) || 'hf_alpha') : (names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart')
   onProgress('Generating natural neural narration…', 8)
   const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
   if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
@@ -211,6 +213,10 @@ async function waitForEditor() {
 }
 
 function showFinished(blob) {
+  const result = $('#auto-result')
+  const shell = document.querySelector('.shell')
+  const firstStep = $('#step-1')
+  if (result && shell && firstStep && result.parentElement !== shell) shell.insertBefore(result, firstStep)
   if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl)
   activeObjectUrl = URL.createObjectURL(blob)
   $('#auto-video').src = activeObjectUrl
