@@ -430,6 +430,10 @@ def get_project(project_id: str):
 @app.post("/api/render")
 def render(request: RenderRequest):
     if request.project_id not in PROJECTS:
+        project_file = WORK / request.project_id / "project.json"
+        if project_file.exists():
+            PROJECTS[request.project_id] = json.loads(project_file.read_text(encoding="utf-8"))
+    if request.project_id not in PROJECTS:
         raise HTTPException(404, "Project not found")
     job_id = str(uuid.uuid4())
     JOBS[job_id] = {"id": job_id, "status": "queued", "stage": "Queued", "progress": 0, "message": "Waiting for renderer."}
