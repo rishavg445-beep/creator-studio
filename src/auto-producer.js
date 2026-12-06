@@ -10,7 +10,7 @@ let activeObjectUrl = null
 const PROJECT_DB = 'creator-studio-projects';
 const PROJECT_KEY = 'current-auto-project';
 let savedProject = null;
-const PRODUCTION_VERSION = 3;
+const PRODUCTION_VERSION = 4;
 function openProjectDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(PROJECT_DB, 1);
@@ -63,6 +63,14 @@ panel.innerHTML = `
     <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
     <span class="auto-pill">No paid API</span>
   </div>
+  <label class="auto-format-label" for="auto-format">SHORTS STORY STYLE</label>
+  <select id="auto-format" class="auto-format">
+    <option value="auto">Auto-pick the strongest story angle</option>
+    <option value="explainer">Curiosity explainer · How / Why</option>
+    <option value="mystery">Mystery · Reveal · Twist</option>
+    <option value="process">Real process · Step by step</option>
+    <option value="story">True story · Turning point</option>
+  </select>
   <button id="auto-make" class="auto-primary">✦ Make my video automatically</button><button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
   <div id="auto-progress" class="auto-progress" hidden><div class="auto-progress-head"><b id="auto-phase">Preparing</b><span id="auto-percent">0%</span></div><div class="auto-track"><i id="auto-bar"></i></div><p id="auto-detail" aria-live="polite"></p></div>
@@ -76,7 +84,7 @@ const style = document.createElement('style')
 style.textContent = `
 .auto-producer{margin:18px 0;padding:18px;border:1px solid #4a3570;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#382052 0%,#171321 48%,#101019 100%);color:#f8f5ff;box-shadow:0 14px 38px #0005}
 .auto-producer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.auto-eyebrow{font-size:9px;letter-spacing:.16em;font-weight:900;color:#c29aff}.auto-producer h2{font-size:20px;letter-spacing:-.04em;margin:6px 0}.auto-producer-top p{font-size:11px;line-height:1.5;color:#c2bacd;margin:0}.auto-pill{white-space:nowrap;border:1px solid #7554a0;background:#2b2040;color:#decaff;border-radius:30px;padding:6px 9px;font-size:9px;font-weight:800}
-.auto-primary{width:100%;margin-top:16px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
+.auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
 .auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
 `
 document.head.append(style)
@@ -104,8 +112,8 @@ function words(text) { return String(text || '').trim().split(/\s+/).filter(Bool
 async function researchTopic(topic, language) {
   const wiki = language === 'hi' ? 'hi' : 'en'
   const query = new URLSearchParams({
-    action:'query', generator:'search', gsrsearch:topic, gsrnamespace:'0', gsrprop:'', gsrlimit:'6',
-    prop:'extracts|info', exintro:'1', explaintext:'1', inprop:'url',
+    action:'query', generator:'search', gsrsearch:topic, gsrnamespace:'0', gsrprop:'', gsrlimit:'8',
+    prop:'extracts|info', exchars:'5000', explaintext:'1', inprop:'url',
     format:'json', origin:'*'
   })
   const response = await fetch('https://' + wiki + '.wikipedia.org/w/api.php?' + query)
@@ -114,8 +122,8 @@ async function researchTopic(topic, language) {
   const sources = Object.values(data.query?.pages || {})
     .sort((a,b)=>(a.index||0)-(b.index||0))
     .filter(page => page.extract?.trim())
-    .slice(0,5)
-    .map(page => ({ title:page.title, extract:clean(page.extract).slice(0,2600), url:page.fullurl || 'https://' + wiki + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g,'_')) }))
+    .slice(0,8)
+    .map(page => ({ title:page.title, extract:clean(page.extract).slice(0,4200), url:page.fullurl || 'https://' + wiki + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g,'_')) }))
   if (!sources.length) throw new Error('No reliable article matched this topic. Try a more specific topic.')
   return sources
 }
@@ -143,55 +151,69 @@ function parseJson(text) {
   throw new Error('The local writing model returned an unreadable script. Please retry.')
 }
 
-function makeMobileSafeStory(topic, language, sources) {
+function makeMobileSafeStory(topic, language, sources, format = 'auto') {
   const facts = sources.flatMap(source => clean(source.extract)
-    .split(/(?<=[.!?।])\s+/)
+    .split(/(?<=[.!?।])\\s+/)
     .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
-    .filter(item => item.sentence.length > 45 && item.sentence.length < 520))
+    .filter(item => item.sentence.length > 48 && item.sentence.length < 560))
     .filter((item,index,array) => array.findIndex(other => other.sentence === item.sentence) === index)
-    .slice(0, 8)
-  if (facts.length < 3) throw new Error('The research sources did not contain enough distinct facts for a complete story. Try a more specific topic.')
+    .slice(0, 10)
+  if (facts.length < 5) throw new Error('I could not verify enough distinct facts for a full Short. Try a more specific topic with a richer research trail.')
   const hindi = language === 'hi' || language === 'hinglish'
-  const intro = hindi ? `${topic} की कहानी को समझने के लिए इसके कुछ अहम पहलुओं पर नज़र डालते हैं।` : `To understand ${topic}, let's look at the key facts and the story behind them.`
-  const outro = hindi ? 'इन तथ्यों को साथ रखकर इस विषय की पूरी तस्वीर बेहतर समझ आती है।' : 'Taken together, these facts show the bigger picture and why this subject matters.'
+  const mode = format === 'auto'
+    ? (/how|why|कैसे|क्यों|बनता|बनती|काम करता|process|history/i.test(topic) ? 'process' : 'explainer')
+    : format
+  const lines = hindi ? {
+    hook: mode === 'mystery' ? `${topic} के पीछे एक ऐसी बात छिपी है जो पहली नज़र में समझ नहीं आती।`
+      : mode === 'process' ? `क्या आपने कभी सोचा है कि ${topic} असल में कैसे काम करता है?`
+      : mode === 'story' ? `${topic} की कहानी में एक ऐसा मोड़ है जिसे समझना ज़रूरी है।`
+      : `${topic} के बारे में एक ऐसी बात है जो आपकी सोच बदल सकती है।`,
+    setup:'लेकिन पूरी तस्वीर समझने के लिए इसकी शुरुआत से देखते हैं।',
+    pivot:'अब कहानी का सबसे दिलचस्प हिस्सा आता है।',
+    reveal:'यहीं पर इस विषय की असली बात सामने आती है।',
+    close:'यही वह कड़ी है जो इन सभी तथ्यों को जोड़ती है।'
+  } : {
+    hook: mode === 'mystery' ? `There is a surprising detail hidden in the story of ${topic}.`
+      : mode === 'process' ? `Have you ever wondered how ${topic} actually works?`
+      : mode === 'story' ? `The story of ${topic} has a turning point worth understanding.`
+      : `One detail about ${topic} changes how you see the whole subject.`,
+    setup:'To understand it, start with the facts behind the story.',
+    pivot:'But this is where the more interesting part begins.',
+    reveal:'This is the detail that changes the picture.',
+    close:'That is the connection that brings these facts together.'
+  }
   const captions = hindi
-    ? ['कहानी की शुरुआत','पृष्ठभूमि','पहला अहम तथ्य','एक और पहलू','क्या बदला?','बड़ी तस्वीर','याद रखने वाली बात']
-    : ['The story begins','Background','The first key fact','Another angle','What changed?','The bigger picture','What to remember']
-  const scenes = []
-  scenes.push({
-    title:'The opening',
-    narration:intro,
-    caption:captions[0],
-    sourceTitle:facts[0].source,
-    visual_query:`${topic} ${facts[0].source || ''}`.trim().slice(0,180)
-  })
-  const selectedFacts = facts.slice(0, 6)
-  selectedFacts.forEach((fact,index) => {
+    ? ['एक सवाल','शुरुआत','पहला सुराग','अहम मोड़','अंदर की बात','सबसे खास तथ्य','पूरी तस्वीर','निष्कर्ष']
+    : ['The question','The background','First clue','The turning point','What happens next','The key detail','The bigger picture','The takeaway']
+  const chosen = facts.slice(0, 6)
+  const scenes = [
+    { title:'The hook', narration:lines.hook, caption:captions[0], visual_query:`${topic} overview` }
+  ]
+  scenes.push({ title:'The setup', narration:lines.setup + ' ' + chosen[0].sentence, caption:captions[1], sourceTitle:chosen[0].source, visual_query:`${topic} ${chosen[0].source}` })
+  chosen.slice(1,5).forEach((fact,index) => {
+    const lead = index === 2 ? lines.pivot + ' ' : ''
     scenes.push({
-      title:'Story beat ' + (index+1),
-      narration:fact.sentence,
-      caption:fact.sentence.split(/\s+/).slice(0,7).join(' '),
+      title:['The first clue','The turning point','The deeper detail','The reveal'][index],
+      narration:lead + fact.sentence,
+      caption:fact.sentence.split(/\\s+/).slice(0,7).join(' '),
       sourceTitle:fact.source,
-      visual_query:`${topic} ${fact.source || ''} ${fact.sentence.slice(0,100)}`.trim().slice(0,220)
+      visual_query:`${topic} ${fact.source} ${fact.sentence.slice(0,100)}`.slice(0,220)
     })
   })
-  scenes.push({
-    title:'The takeaway',
-    narration:outro,
-    caption:captions[captions.length-1],
-    sourceTitle:facts[facts.length-1].source,
-    visual_query:`${topic} ${facts[facts.length-1].source || ''}`.trim().slice(0,180)
-  })
-  return { title:String(topic).slice(0,90), scenes }
+  const last = chosen[5] || chosen[chosen.length-1]
+  scenes.push({ title:'The takeaway', narration:lines.reveal + ' ' + last.sentence + ' ' + lines.close, caption:captions[7], sourceTitle:last.source, visual_query:`${topic} ${last.source}` })
+  const totalWords = scenes.reduce((sum,scene)=>sum+words(scene.narration),0)
+  if (totalWords < 100) throw new Error('The research material is too thin for a quality 45–60 second Short. Try a more specific topic.')
+  return { title:String(topic).slice(0,90), format:mode, scenes }
 }
 
-async function writeStory(topic, language, sources, onProgress) {
+async function writeStory(topic, language, sources, onProgress, format = 'auto') {
   // Android WebGPU currently exposes an adapter on some devices but MLCEngine
   // can stall while compiling its ARM backend. Avoid that unreliable path.
   const isAndroid = /Android/i.test(navigator.userAgent || '')
   if (isAndroid) {
     onProgress?.('Mobile compatibility mode', 'Building a source-grounded script without the unstable WebGPU model…', 100)
-    return makeMobileSafeStory(topic, language, sources)
+    return makeMobileSafeStory(topic, language, sources, format)
   }
   const engine = await getLocalWriter(onProgress)
   const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish primarily in Devanagari, keeping familiar English terms in Latin script.' : 'Write natural spoken English.'
@@ -204,12 +226,12 @@ async function writeStory(topic, language, sources, onProgress) {
   }))
   const evidence = compactSources.map((source,i) => 'SOURCE ' + (i+1) + ': ' + source.title + '\\n' + source.extract + '\\nURL: ' + source.url).join('\\n\\n')
   const safeTopic = String(topic || '').slice(0, 180)
-  const prompt = `Write a factual 35-55 second vertical documentary video about: ${safeTopic}.
+  const prompt = `Write an original factual 45-60 second YouTube Short about: ${safeTopic}.
 LANGUAGE: ${languageInstruction}
 Use only facts in the sources. Do not invent dates, numbers, quotes or causes. Be cautious where evidence is limited.
 Return ONLY valid JSON:
 {"title":"short title","scenes":[{"title":"short heading","narration":"1-2 spoken sentences","caption":"max 7 words","visual_query":"specific visible subject/place/object in English"}]}
-Create exactly 5 distinct scenes: hook, context, two factual beats, conclusion. Total narration: 85-115 words. Keep captions and visual queries concise.
+Create 7-8 distinct scenes with a powerful first-second hook, clear setup, escalating facts, a reveal and satisfying payoff. Total narration: 110-140 words. Do not pad or repeat facts. Keep each scene visually distinct. Selected story style: ${format}.
 SOURCES:
 ${evidence}`
   const response = await engine.chat.completions.create({
@@ -266,6 +288,48 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
     }
   }
   return null
+}
+
+
+async function searchSceneVideo(scene, topic, usedVisuals = new Set()) {
+  const queryText = String(scene.visual_query || topic || '').slice(0,150)
+  for (const mime of ['video/webm','video/mp4']) {
+    const params = new URLSearchParams({
+      action:'query', generator:'search', gsrsearch:queryText + ' filemime:' + mime,
+      gsrnamespace:'6', gsrlimit:'10', prop:'imageinfo',
+      iiprop:'url|extmetadata|mime|size', iiurlwidth:'640', format:'json', origin:'*'
+    })
+    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+    if (!response.ok) continue
+    const data = await response.json()
+    const candidates = Object.values(data.query?.pages || {}).map(page => {
+      const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
+      if (!info?.url || !info?.thumburl || !info?.descriptionurl) return null
+      const actualMime = info.mime || mime
+      if (!actualMime.startsWith('video/')) return null
+      if (info.size && info.size > 100 * 1024 * 1024) return null
+      const license = clean(meta.LicenseShortName?.value || 'Licence not stated')
+      if (/fair use|non-free/i.test(license)) return null
+      return {
+        type:'video', title:page.title?.replace(/^File:/,'') || 'Wikimedia video',
+        thumb:info.thumburl, original:info.url, page:info.descriptionurl,
+        mime:actualMime, size:info.size || null, license,
+        artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+      }
+    }).filter(Boolean)
+    const unique = candidates.find(item => !usedVisuals.has(item.original))
+    if (unique) { usedVisuals.add(unique.original); return unique }
+  }
+  return null
+}
+
+async function searchSceneMedia(scene, topic, language, usedVisuals, allowVideo) {
+  if (allowVideo) {
+    const video = await searchSceneVideo(scene, topic, usedVisuals).catch(()=>null)
+    if (video) return video
+  }
+  const image = await searchSceneVisual(scene, topic, language, usedVisuals)
+  return image ? { ...image, type:'image' } : null
 }
 
 function makeWav(buffer) {
@@ -390,10 +454,11 @@ async function makeAutomatically() {
   }
   button.disabled = true
   $('#auto-result').hidden = true
-  const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language ? savedProject : null
+  const format = $('#auto-format')?.value || 'auto'
+  const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language && savedProject.format === format ? savedProject : null
   try {
     await writeProject({
-      topic, language, stage:'researching', outputBlob:null,
+      topic, language, format, stage:'researching', outputBlob:null,
       ...(!cached ? { sources:null, story:null, visuals:[], audioBlob:null, voiceDuration:null, musicBlob:null, durations:null } : {})
     })
     progress('Researching', 'Finding public source material and checking the topic…', 4)
@@ -405,16 +470,20 @@ async function makeAutomatically() {
     })
     await writeProject({ story, stage:'story-written' })
     const scenes = story.scenes
-    progress('Finding real visuals', 'Searching Wikimedia Commons separately for each scene…', 48)
+    progress('Finding real visuals', 'Searching for real video clips first, then distinct photographs…', 48)
     const visuals = Array.isArray(cached?.visuals) ? [...cached.visuals] : []
     while (visuals.length < scenes.length) visuals.push(null)
-    const usedVisuals = new Set(visuals.filter(Boolean).map(item => item.thumb))
+    const usedVisuals = new Set(visuals.filter(Boolean).map(item => item.original || item.thumb))
+    let videoCount = visuals.filter(item => item?.type === 'video').length
     for (let i=0;i<scenes.length;i++) {
       if (visuals[i]?.thumb) continue
-      const visual = await searchSceneVisual(scenes[i], topic, language, usedVisuals).catch(()=>null)
+      const allowVideo = videoCount < 3 && [1,2,4,5].includes(i)
+      const visual = await searchSceneMedia(scenes[i], topic, language, usedVisuals, allowVideo).catch(()=>null)
       visuals[i] = visual
+      if (visual?.type === 'video') videoCount++
       const matched = visuals.filter(Boolean).length
-      progress('Finding real visuals', 'Matched ' + matched + ' of ' + scenes.length + ' scenes with distinct real images…', 48 + ((i+1)/scenes.length)*14)
+      const moving = visuals.filter(item => item?.type === 'video').length
+      progress('Finding real visuals', 'Matched ' + matched + ' of ' + scenes.length + ' scenes · ' + moving + ' video clips…', 48 + ((i+1)/scenes.length)*14)
       await writeProject({ visuals: [...visuals], stage:'visuals-found' })
       await sleep(250)
     }
@@ -433,6 +502,7 @@ async function makeAutomatically() {
     })
     URL.revokeObjectURL(audioUrl)
     const duration = Math.max(15,audioDuration || voice.duration)
+    if (duration < 32) throw new Error('The narration came out too short (' + Math.round(duration) + 's). Choose a richer topic or a different story style; Creator Studio will not pad it with a frozen slideshow.')
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
     // Do not stretch a short narration with silent stills: scene lengths follow
     // the real voice track, with a small minimum for readable visual beats.
