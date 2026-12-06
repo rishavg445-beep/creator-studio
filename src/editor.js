@@ -535,11 +535,21 @@ window.addEventListener('creator:auto-render', async event => {
     scenes.forEach((scene, index) => {
       const visual = visuals[index];
       const duration = Math.max(2, durations[index] || total / scenes.length);
-      if (visual?.thumb) {
+      const videoProbe = document.createElement('video');
+      const supportsVideo = visual?.type === 'video' && videoProbe.canPlayType(visual.mime || 'video/webm') !== '';
+      if (supportsVideo && visual.original) {
+        addClip({
+          name: scene.title || 'Scene ' + (index + 1), kind: 'video',
+          duration, trimEnd: duration, url: visual.original,
+          caption: scene.caption || scene.title,
+          credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check licence'),
+          sourceUrl: visual.page
+        });
+      } else if (visual?.thumb) {
         addClip({
           name: scene.title || 'Scene ' + (index + 1), kind: 'image',
           duration, trimEnd: duration, url: visual.thumb,
-          caption: scene.caption || scene.narration || scene.text || scene.title,
+          caption: scene.caption || scene.title,
           credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check licence'),
           sourceUrl: visual.page
         });
