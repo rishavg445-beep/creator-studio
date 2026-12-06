@@ -600,10 +600,16 @@ window.addEventListener('creator:auto-render', async event => {
     host.scrollIntoView({ behavior: 'smooth', block: 'start' });
     button.disabled = true;
     statusEl.textContent = 'Assembling your finished video on this phone…';
-    let audioContext = null;
+    let audioContext = detail.audioContext || null;
+    const ownsAudioContext = !audioContext;
     try {
-      audioContext = new AudioContext();
+      if (!audioContext) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('Web Audio is not supported by this browser.');
+        audioContext = new AudioContextClass();
+      }
       await audioContext.resume();
+      if (audioContext.state !== 'running') throw new Error('Android blocked audio capture. Tap Make my video automatically again and keep this tab active until export starts.');
       const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
         statusEl.textContent = 'Creating MP4 · ' + percent + '% · ' + (name || 'Finalising');
       });
