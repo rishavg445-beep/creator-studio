@@ -170,7 +170,7 @@ function makeMobileSafeStory(topic, language, sources) {
     scenes.push({
       title:'Story beat ' + (index+1),
       narration:fact.sentence,
-      caption:fact.sentence.split(/\\s+/).slice(0,7).join(' '),
+      caption:fact.sentence.split(/\s+/).slice(0,7).join(' '),
       sourceTitle:fact.source,
       visual_query:`${topic} ${fact.source || ''} ${fact.sentence.slice(0,100)}`.trim().slice(0,220)
     })
