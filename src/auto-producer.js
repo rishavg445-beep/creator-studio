@@ -63,7 +63,7 @@ panel.innerHTML = `
     <span class="auto-pill">No paid API</span>
   </div>
   <button id="auto-make" class="auto-primary">✦ Make my video automatically</button><button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
-  <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Your topic and media stay on your device.</p>
+  <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
   <div id="auto-progress" class="auto-progress" hidden><div class="auto-progress-head"><b id="auto-phase">Preparing</b><span id="auto-percent">0%</span></div><div class="auto-track"><i id="auto-bar"></i></div><p id="auto-detail" aria-live="polite"></p></div>
   <div id="auto-result" class="auto-result" hidden><div class="auto-result-head"><b>Your finished video</b><span>MP4</span></div><video id="auto-video" controls playsinline></video><a id="auto-download" class="auto-download" download="creator-studio-video.mp4">Download finished video ↓</a></div>
   <p id="auto-message" class="auto-message" role="status">Choose a topic above, then let Creator Studio produce it.</p>
