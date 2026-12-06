@@ -245,13 +245,15 @@ ${evidence}`
   })
   const story = parseJson(response.choices?.[0]?.message?.content)
   if (!Array.isArray(story.scenes) || story.scenes.length < 3) throw new Error('The local writer did not return enough scenes.')
-  story.scenes = story.scenes.slice(0,6).map((scene,index)=>({
+  story.scenes = story.scenes.slice(0,8).map((scene,index)=>({
     title:String(scene.title || 'Scene ' + (index+1)).slice(0,80),
     narration:String(scene.narration || scene.text || '').trim(),
     caption:String(scene.caption || scene.title || '').slice(0,90),
     visual_query:String(scene.visual_query || topic).slice(0,180)
   })).filter(scene=>scene.narration)
-  if (story.scenes.length < 3) throw new Error('The generated script was too short. Please retry.')
+  if (story.scenes.length < 6) throw new Error('The generated script did not contain enough story beats. Please retry.')
+  const totalWords = story.scenes.reduce((sum,scene)=>sum+words(scene.narration),0)
+  if (totalWords < 100) throw new Error('The generated narration is too short for a complete Short. Please retry.')
   return story
 }
 
@@ -487,7 +489,8 @@ async function makeAutomatically() {
       await writeProject({ visuals: [...visuals], stage:'visuals-found' })
       await sleep(250)
     }
-    if (!visuals.some(Boolean)) throw new Error('No usable real images were found for this topic. Try a more visual topic.')
+    const distinctVisualCount = new Set(visuals.filter(Boolean).map(item => item.original || item.thumb)).size
+    if (distinctVisualCount < 5) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. I stopped instead of making another one-image slideshow. Try a topic with more visible real-world scenes.')
     progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
     const narration = scenes.map(scene=>scene.narration).join('\n\n')
     const voice = cached?.audioBlob ? { blob:cached.audioBlob, duration:cached.voiceDuration || Math.max(12,words(narration)*0.43) } : await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
