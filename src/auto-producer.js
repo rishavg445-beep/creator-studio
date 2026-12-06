@@ -144,7 +144,7 @@ function parseJson(text) {
 
 function makeMobileSafeStory(topic, language, sources) {
   const facts = sources.flatMap(source => clean(source.extract)
-    .split(/(?<=[.!?।])\\s+/)
+    .split(/(?<=[.!?।])\s+/)
     .map(sentence => ({ sentence:sentence.trim(), source:source.title }))
     .filter(item => item.sentence.length > 35 && item.sentence.length < 420))
     .slice(0, 5)
