@@ -1,0 +1,306 @@
+import './style.css'
+
+const $ = (selector) => document.querySelector(selector)
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+let localEngine = null
+let ttsEngine = null
+let activeObjectUrl = null
+
+const panel = document.createElement('section')
+panel.className = 'auto-producer'
+panel.innerHTML = `
+  <div class="auto-producer-top">
+    <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
+    <span class="auto-pill">No paid API</span>
+  </div>
+  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button>
+  <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Your topic and media stay on your device.</p>
+  <div id="auto-progress" class="auto-progress" hidden><div class="auto-progress-head"><b id="auto-phase">Preparing</b><span id="auto-percent">0%</span></div><div class="auto-track"><i id="auto-bar"></i></div><p id="auto-detail" aria-live="polite"></p></div>
+  <div id="auto-result" class="auto-result" hidden><div class="auto-result-head"><b>Your finished video</b><span>MP4</span></div><video id="auto-video" controls playsinline></video><a id="auto-download" class="auto-download" download="creator-studio-video.mp4">Download finished video ↓</a></div>
+  <p id="auto-message" class="auto-message" role="status">Choose a topic above, then let Creator Studio produce it.</p>
+`
+const researchButton = $('#research')
+if (researchButton) researchButton.insertAdjacentElement('afterend', panel)
+
+const style = document.createElement('style')
+style.textContent = `
+.auto-producer{margin:18px 0;padding:18px;border:1px solid #4a3570;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#382052 0%,#171321 48%,#101019 100%);color:#f8f5ff;box-shadow:0 14px 38px #0005}
+.auto-producer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.auto-eyebrow{font-size:9px;letter-spacing:.16em;font-weight:900;color:#c29aff}.auto-producer h2{font-size:20px;letter-spacing:-.04em;margin:6px 0}.auto-producer-top p{font-size:11px;line-height:1.5;color:#c2bacd;margin:0}.auto-pill{white-space:nowrap;border:1px solid #7554a0;background:#2b2040;color:#decaff;border-radius:30px;padding:6px 9px;font-size:9px;font-weight:800}
+.auto-primary{width:100%;margin-top:16px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
+.auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
+`
+document.head.append(style)
+
+function progress(phase, detail, percent) {
+  $('#auto-progress').hidden = false
+  $('#auto-phase').textContent = phase
+  $('#auto-detail').textContent = detail
+  $('#auto-percent').textContent = Math.round(percent) + '%'
+  $('#auto-bar').style.width = Math.max(0, Math.min(100, percent)) + '%'
+  $('#auto-message').textContent = detail
+}
+function fail(message) {
+  $('#auto-make').disabled = false
+  $('#auto-message').textContent = 'Could not finish: ' + message
+  $('#auto-phase').textContent = 'Needs attention'
+}
+function clean(value='') {
+  return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
+}
+function words(text) { return String(text || '').trim().split(/\s+/).filter(Boolean).length }
+
+async function researchTopic(topic, language) {
+  const wiki = language === 'hi' ? 'hi' : 'en'
+  const query = new URLSearchParams({
+    action:'query', generator:'search', gsrsearch:topic, gsrnamespace:'0', gsrprop:'', gsrlimit:'6',
+    prop:'extracts|info', exintro:'1', explaintext:'1', explaintext:'1', inprop:'url',
+    format:'json', origin:'*'
+  })
+  const response = await fetch('https://' + wiki + '.wikipedia.org/w/api.php?' + query)
+  if (!response.ok) throw new Error('Research source returned HTTP ' + response.status)
+  const data = await response.json()
+  const sources = Object.values(data.query?.pages || {})
+    .sort((a,b)=>(a.index||0)-(b.index||0))
+    .filter(page => page.extract?.trim())
+    .slice(0,5)
+    .map(page => ({ title:page.title, extract:clean(page.extract).slice(0,2600), url:page.fullurl || 'https://' + wiki + '.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g,'_')) }))
+  if (!sources.length) throw new Error('No reliable article matched this topic. Try a more specific topic.')
+  return sources
+}
+
+async function getLocalWriter(onProgress) {
+  if (localEngine) return localEngine
+  if (!navigator.gpu) throw new Error('This browser does not expose WebGPU, which the private on-device writing model needs. Try the latest Chrome on Android.')
+  const { CreateMLCEngine, prebuiltAppConfig } = await import('@mlc-ai/web-llm')
+  const ids = (prebuiltAppConfig.model_list || []).map(item => item.model_id)
+  const model = ids.find(id => /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC/i.test(id))
+    || ids.find(id => /Qwen2-0\.5B.*q4f16_1-MLC/i.test(id))
+    || ids.find(id => /SmolLM2-360M-Instruct-q4f16_1-MLC/i.test(id))
+  if (!model) throw new Error('The installed local model catalogue does not include a small supported model.')
+  localEngine = await CreateMLCEngine(model, {
+    initProgressCallback: report => onProgress?.(report.text || 'Downloading local writing model…', (report.progress || 0) * 100)
+  })
+  return localEngine
+}
+
+function parseJson(text) {
+  const raw = String(text || '').replace(/^﻿/,'').trim()
+  try { return JSON.parse(raw) } catch {}
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (match) return JSON.parse(match[0])
+  throw new Error('The local writing model returned an unreadable script. Please retry.')
+}
+
+async function writeStory(topic, language, sources, onProgress) {
+  const engine = await getLocalWriter(onProgress)
+  const languageInstruction = language === 'hi' ? 'Write natural spoken Hindi in Devanagari.' : language === 'hinglish' ? 'Write natural conversational Hinglish in Roman script.' : 'Write natural spoken English.'
+  const evidence = sources.map((source,i) => 'SOURCE ' + (i+1) + ': ' + source.title + '\n' + source.extract + '\nURL: ' + source.url).join('\n\n')
+  const prompt = `You are a careful short-documentary video writer. Create a compelling 35-55 second vertical-video script about: ${topic}.
+LANGUAGE: ${languageInstruction}
+Use only facts supported by the source excerpts. Do not invent numbers, dates, quotes, events or causal claims. If evidence is thin, keep claims cautious. Avoid generic filler and engagement bait.
+Return ONLY valid JSON with this exact shape:
+{"title":"short video title","scenes":[{"title":"short scene heading","narration":"spoken narration, 1-2 short sentences","caption":"very short on-screen caption, max 7 words","visual_query":"specific English search phrase for a documentary photo"}]}
+Create 5 scenes: an arresting opening, context, two factual story beats, and a memorable conclusion. Narration across all scenes should total roughly 85-115 words. Make each scene distinct. Captions should be concise. Visual queries must describe visible subjects, places or objects, not abstract concepts.
+SOURCE MATERIAL:
+${evidence}`
+  const response = await engine.chat.completions.create({
+    messages:[
+      {role:'system',content:'You write accurate, engaging, source-grounded short documentary scripts. Output strict JSON only.'},
+      {role:'user',content:prompt}
+    ],
+    temperature:0.55,
+    max_tokens:1000,
+    response_format:{type:'json_object'}
+  })
+  const story = parseJson(response.choices?.[0]?.message?.content)
+  if (!Array.isArray(story.scenes) || story.scenes.length < 3) throw new Error('The local writer did not return enough scenes.')
+  story.scenes = story.scenes.slice(0,6).map((scene,index)=>({
+    title:String(scene.title || 'Scene ' + (index+1)).slice(0,80),
+    narration:String(scene.narration || scene.text || '').trim(),
+    caption:String(scene.caption || scene.title || '').slice(0,90),
+    visual_query:String(scene.visual_query || topic).slice(0,180)
+  })).filter(scene=>scene.narration)
+  if (story.scenes.length < 3) throw new Error('The generated script was too short. Please retry.')
+  return story
+}
+
+async function searchSceneVisual(scene, topic, language) {
+  const queryText = scene.visual_query + ' ' + (language === 'hi' ? '' : topic)
+  const params = new URLSearchParams({
+    action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'5',
+    prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
+  })
+  const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+  if (!response.ok) return null
+  const data = await response.json()
+  const pages = Object.values(data.query?.pages || {})
+  const candidates = pages.map(page => {
+    const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
+    if (!info?.thumburl || !info?.descriptionurl) return null
+    return {
+      title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
+      thumb:info.thumburl, original:info.url, page:info.descriptionurl,
+      license:clean(meta.LicenseShortName?.value || 'Licence not stated'),
+      artist:clean(meta.Artist?.value || meta.Credit?.value || 'Creator not listed')
+    }
+  }).filter(Boolean)
+  return candidates.find(item => !/fair use|non-free/i.test(item.license)) || candidates[0] || null
+}
+
+function makeWav(buffer) {
+  const channels = buffer.numberOfChannels
+  const sampleRate = buffer.sampleRate
+  const frames = buffer.length
+  const bytes = new ArrayBuffer(44 + frames * channels * 2)
+  const view = new DataView(bytes)
+  const write = (offset, value) => { for (let i=0;i<value.length;i++) view.setUint8(offset+i,value.charCodeAt(i)) }
+  write(0,'RIFF'); view.setUint32(4,36+frames*channels*2,true); write(8,'WAVE')
+  write(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true)
+  view.setUint16(22,channels,true); view.setUint32(24,sampleRate,true)
+  view.setUint32(28,sampleRate*channels*2,true); view.setUint16(32,channels*2,true); view.setUint16(34,16,true)
+  write(36,'data'); view.setUint32(40,frames*channels*2,true)
+  let offset=44
+  for(let i=0;i<frames;i++) for(let c=0;c<channels;c++){
+    const sample=Math.max(-1,Math.min(1,buffer.getChannelData(c)[i]))
+    view.setInt16(offset,sample<0?sample*32768:sample*32767,true); offset+=2
+  }
+  return new Blob([bytes],{type:'audio/wav'})
+}
+
+async function makeOriginalMusic(duration) {
+  const sampleRate = 24000
+  const length = Math.max(1,Math.ceil(sampleRate*duration))
+  const buffer = new AudioContext().createBuffer(1,length,sampleRate)
+  const data = buffer.getChannelData(0)
+  const chords = [[110,164.81,220],[98,146.83,196],[130.81,196,261.63],[87.31,130.81,174.61]]
+  for(let i=0;i<length;i++){
+    const time=i/sampleRate, chord=chords[Math.floor(time/6)%chords.length]
+    const fade=Math.min(1,time/1.8,(duration-time)/2)
+    const swell=.65+.35*Math.sin(time*.19)
+    let sample=0
+    chord.forEach((frequency,index)=>{sample+=Math.sin(2*Math.PI*frequency*time + index*.18)/(index+1)})
+    data[i]=sample*.025*Math.max(0,fade)*swell
+  }
+  return makeWav(buffer)
+}
+
+async function makeVoice(text, language, onProgress) {
+  if (!ttsEngine) {
+    onProgress('Loading neural voice engine…', 0)
+    const { KokoroTTS } = await import('kokoro-js')
+    const device = navigator.gpu ? 'webgpu' : 'wasm'
+    ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+      dtype: device === 'webgpu' ? 'fp32' : 'q8',
+      device,
+      progress_callback: report => onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100)
+    })
+  }
+  const voice = language === 'hi' ? 'hf_alpha' : 'af_heart'
+  onProgress('Generating natural neural narration…', 8)
+  const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
+  if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
+  return { blob:generated.toBlob(), duration:Number(generated.duration) || Math.max(12,words(text)*0.43) }
+}
+
+async function waitForEditor() {
+  for (let i=0;i<80;i++) {
+    if ($('#mobile-editor') && $('#me-local-render')) return
+    await sleep(150)
+  }
+  throw new Error('The automatic video renderer did not load. Refresh and try again.')
+}
+
+function showFinished(blob) {
+  if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl)
+  activeObjectUrl = URL.createObjectURL(blob)
+  $('#auto-video').src = activeObjectUrl
+  $('#auto-download').href = activeObjectUrl
+  $('#auto-download').download = 'creator-studio-' + new Date().toISOString().slice(0,10) + '.mp4'
+  $('#auto-result').hidden = false
+  $('#auto-phase').textContent = 'Finished'
+  $('#auto-percent').textContent = '100%'
+  $('#auto-bar').style.width = '100%'
+  $('#auto-detail').textContent = 'Your video is ready to preview and download.'
+  $('#auto-message').textContent = 'Finished! Your MP4 includes the generated narration, original background music, selected visuals and scene captions.'
+  $('#auto-make').disabled = false
+  $('#mobile-editor')?.classList.add('hidden')
+  $('#auto-result').scrollIntoView({behavior:'smooth',block:'center'})
+}
+
+window.addEventListener('creator:auto-result', event => {
+  const blob = event.detail?.blob
+  if (blob) showFinished(blob)
+})
+window.addEventListener('creator:auto-error', event => fail(event.detail?.message || 'Automatic rendering failed.'))
+
+async function makeAutomatically() {
+  const button = $('#auto-make')
+  const topicField = $('#topic')
+  const topic = topicField?.value.trim()
+  const language = $('#language')?.value || 'hi'
+  if (!topic) {
+    fail('First choose a suggested topic or switch to “I have a topic” and enter one.')
+    return
+  }
+  button.disabled = true
+  $('#auto-result').hidden = true
+  try {
+    progress('Researching', 'Finding public source material and checking the topic…', 4)
+    const sources = await researchTopic(topic, language)
+    progress('Writing the story', 'Loading a private on-device language model. Its first download can take a while…', 12)
+    const story = await writeStory(topic, language, sources, (detail, percent) => {
+      progress('Preparing local AI', detail, 12 + Math.min(100,percent)*0.32)
+    })
+    const scenes = story.scenes
+    progress('Finding real visuals', 'Searching Wikimedia Commons separately for each scene…', 48)
+    const visuals = []
+    for (let i=0;i<scenes.length;i++) {
+      const visual = await searchSceneVisual(scenes[i], topic, language).catch(()=>null)
+      visuals.push(visual)
+      progress('Finding real visuals', 'Matched ' + (i+1) + ' of ' + scenes.length + ' scenes with real media…', 48 + ((i+1)/scenes.length)*14)
+      await sleep(250)
+    }
+    if (!visuals.some(Boolean)) throw new Error('No usable real images were found for this topic. Try a more visual topic.')
+    progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
+    const narration = scenes.map(scene=>scene.narration).join('\n\n')
+    const voice = await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
+    const audioUrl = URL.createObjectURL(voice.blob)
+    const audioDuration = await new Promise(resolve=>{
+      const audio = new Audio(audioUrl); let done=false
+      const finish=value=>{if(!done){done=true;resolve(value)}}
+      audio.onloadedmetadata=()=>finish(Number.isFinite(audio.duration)?audio.duration:voice.duration)
+      audio.onerror=()=>finish(voice.duration)
+      setTimeout(()=>finish(voice.duration),10000)
+    })
+    URL.revokeObjectURL(audioUrl)
+    const duration = Math.max(15,audioDuration || voice.duration)
+    const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
+    const durations = scenes.map(scene=>duration*Math.max(1,words(scene.narration))/totalWords)
+    progress('Composing soundtrack', 'Creating an original ambient music bed locally…', 80)
+    const music = await makeOriginalMusic(duration)
+    await waitForEditor()
+    const host = $('#mobile-editor')
+    host.classList.remove('hidden')
+    document.querySelectorAll('.workflow-panel').forEach(el=>el.classList.toggle('hidden',el!==host))
+    document.querySelectorAll('[data-step-nav]').forEach(el=>{
+      const active=el.dataset.stepNav==='5'
+      el.classList.toggle('is-active',active)
+      el.classList.toggle('is-done',!active)
+    })
+    progress('Rendering your MP4', 'The video is now being assembled on your phone. Keep this tab open…', 84)
+    window.dispatchEvent(new CustomEvent('creator:auto-render', {
+      detail:{
+        scenes:scenes.map(scene=>({...scene,text:scene.narration})),
+        visuals,
+        audioBlob:voice.blob,
+        musicBlob:music,
+        durations
+      }
+    }))
+  } catch (error) {
+    fail(error.message || 'Something went wrong during production.')
+    $('#mobile-editor')?.classList.remove('hidden')
+  }
+}
+
+$('#auto-make')?.addEventListener('click', makeAutomatically)
