@@ -271,7 +271,6 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
   const queries = [
     String(scene.visual_query || '').slice(0,180),
     [topic, scene.sourceTitle || ''].filter(Boolean).join(' ').slice(0,180),
-    String(topic || '').slice(0,120)
   ].filter((query,index,array) => query && array.indexOf(query) === index)
   let lastError = null
 
@@ -281,7 +280,7 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
         action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'24',
         prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
       })
-      const response = await fetchWithTimeout('https://commons.wikimedia.org/w/api.php?' + params, 10000)
+      const response = await fetchWithTimeout('https://commons.wikimedia.org/w/api.php?' + params, 6000)
       if (!response.ok) { lastError = new Error('Wikimedia Commons HTTP ' + response.status); continue }
       const data = await response.json()
       const candidates = Object.values(data.query?.pages || {}).map(page => {
@@ -304,12 +303,12 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
   }
 
   // Independent, no-key fallback. Only commercial-compatible open licences are accepted.
-  for (const queryText of queries) {
+  for (const queryText of queries.slice(0,1)) {
     try {
       const params = new URLSearchParams({
-        q:queryText, page_size:'20', license:'cc0,pdm,by,by-sa'
+        q:queryText, page_size:'12', license:'cc0,pdm,by,by-sa'
       })
-      const response = await fetchWithTimeout('https://api.openverse.org/v1/images/?' + params, 6500)
+      const response = await fetchWithTimeout('https://api.openverse.org/v1/images/?' + params, 4000)
       if (!response.ok) { lastError = new Error('Openverse HTTP ' + response.status); continue }
       const data = await response.json()
       const candidates = (data.results || []).map(item => {
