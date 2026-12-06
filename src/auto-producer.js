@@ -109,6 +109,12 @@ function clean(value='') {
   return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
 }
 function words(text) { return String(text || '').trim().split(/\s+/).filter(Boolean).length }
+async function fetchWithTimeout(url, timeoutMs = 10000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try { return await fetch(url, { signal:controller.signal }) }
+  finally { clearTimeout(timer) }
+}
 
 async function researchTopic(topic, language) {
   const wiki = language === 'hi' ? 'hi' : 'en'
@@ -275,7 +281,7 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
         action:'query', generator:'search', gsrsearch:queryText, gsrnamespace:'6', gsrlimit:'24',
         prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1280', format:'json', origin:'*'
       })
-      const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+      const response = await fetchWithTimeout('https://commons.wikimedia.org/w/api.php?' + params, 10000)
       if (!response.ok) { lastError = new Error('Wikimedia Commons HTTP ' + response.status); continue }
       const data = await response.json()
       const candidates = Object.values(data.query?.pages || {}).map(page => {
@@ -303,7 +309,7 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
       const params = new URLSearchParams({
         q:queryText, page_size:'20', license:'cc0,pdm,by,by-sa'
       })
-      const response = await fetch('https://api.openverse.org/v1/images/?' + params)
+      const response = await fetchWithTimeout('https://api.openverse.org/v1/images/?' + params, 6500)
       if (!response.ok) { lastError = new Error('Openverse HTTP ' + response.status); continue }
       const data = await response.json()
       const candidates = (data.results || []).map(item => {
@@ -336,7 +342,7 @@ async function searchSceneVideo(scene, topic, usedVisuals = new Set()) {
       gsrnamespace:'6', gsrlimit:'10', prop:'imageinfo',
       iiprop:'url|extmetadata|mime|size', iiurlwidth:'640', format:'json', origin:'*'
     })
-    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params)
+    const response = await fetchWithTimeout('https://commons.wikimedia.org/w/api.php?' + params, 10000)
     if (!response.ok) continue
     const data = await response.json()
     const candidates = Object.values(data.query?.pages || {}).map(page => {
