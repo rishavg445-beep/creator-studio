@@ -4,7 +4,7 @@ app.innerHTML=['<main class="shell"><header class="topbar"><a class="brand" href
 '<section class="hero"><p class="eyebrow">YOUR VIDEO WORKSHOP</p><h1>Find a story.<br><span>Make it visual.</span></h1><p class="intro">Discover ideas, research them and build a video.</p></section>',
 '<nav class="workflow-nav" aria-label="Video production steps"><button class="workflow-step is-active" data-step-nav="1"><span>01</span><b>Topic</b></button><i></i><button class="workflow-step" data-step-nav="2"><span>02</span><b>Research</b></button><i></i><button class="workflow-step" data-step-nav="3"><span>03</span><b>Visuals</b></button><i></i><button class="workflow-step" data-step-nav="4"><span>04</span><b>Story</b></button><i></i><button class="workflow-step" data-step-nav="5"><span>05</span><b>Finish</b></button></nav>',
 '<section id="step-1" class="workspace workflow-panel"><div class="section-head"><div><p class="eyebrow">01 · START</p><h2>What are we making?</h2></div></div><div class="mode-switch"><button id="mode-auto" class="mode active">Find ideas for me</button><button id="mode-own" class="mode">I have a topic</button></div>',
-'<div id="idea-panel"><p class="helper">Popular Wikimedia subjects are idea leads, not YouTube trend rankings.</p><button id="discover" class="secondary">Discover topic ideas ↗</button><p id="ideas-status" class="notice"></p><div id="ideas" class="ideas"></div></div><div id="topic-panel" class="hidden"><label for="topic">Your video topic</label><textarea id="topic" rows="2" placeholder="Enter a topic…"></textarea></div>',
+'<div id="idea-panel"><p class="helper">Shorts research powered by a vidIQ snapshot. Adapt a proven storytelling mechanism into an original video — never copy another creator’s clip.</p><button id="discover" class="secondary">Explore high-performing Shorts ↗</button><p id="ideas-status" class="notice"></p><div id="ideas" class="ideas"></div><button id="auto-pick-trend" class="secondary hidden" type="button">✦ Auto-select the strongest idea</button><p class="helper trend-note">Research snapshot: 6 Dec 2026 · Hindi Shorts sample · Not a live vidIQ feed.</p></div><div id="topic-panel" class="hidden"><label for="topic">Your video topic</label><textarea id="topic" rows="2" placeholder="Enter a topic…"></textarea></div>',
 '<div class="controls"><div class="field"><label for="format">Format</label><select id="format"><option value="short">Short / Reel · 9:16</option><option value="youtube">YouTube · 16:9</option><option value="square">Square · 1:1</option></select></div><div class="field"><label for="language">Language</label><select id="language"><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select></div></div><button id="research">Research this topic →</button><p id="status" class="notice">Free public sources. No API key needed.</p></section>',
 '<section id="step-2" class="panel hidden workflow-panel"><div class="section-head"><h2>Research</h2><span id="source-count" class="step"></span></div><div id="sources" class="sources"></div></section>',
 '<section id="step-3" class="panel hidden workflow-panel"><div class="section-head"><h2>Choose real photos</h2><span id="visual-count" class="step"></span></div><p class="helper">Media from Wikimedia Commons. Check licence and attribution before publishing.</p><div id="visuals" class="visual-grid"></div></section>',
@@ -19,27 +19,27 @@ function short(s,n=300){s=plain(s);return s.length>n?s.slice(0,n).replace(/\s+\S
 function setMode(m){mode=m;$('#mode-auto').classList.toggle('active',m==='auto');$('#mode-own').classList.toggle('active',m==='own');$('#idea-panel').classList.toggle('hidden',m!=='auto');$('#topic-panel').classList.toggle('hidden',m!=='own')}
 $('#mode-auto').onclick=()=>setMode('auto');$('#mode-own').onclick=()=>setMode('own')
 function discover(){
- const b=$('#discover'),out=$('#ideas'),note=$('#ideas-status');
- const suggestions=[
-  ['भारत में UPI इतना लोकप्रिय क्यों है?','Why is UPI so popular in India?','Technology'],
-  ['चंद्रयान की पूरी कहानी','The story of Chandrayaan','Space'],
-  ['भारत की सबसे अनोखी जगहें','Unusual places in India','Travel'],
-  ['हम सपने क्यों देखते हैं?','Why do we dream?','Science'],
-  ['AI हमारी जिंदगी कैसे बदल रहा है?','How AI is changing daily life','Technology'],
-  ['भारतीय रेलवे का अनोखा इतिहास','The unusual history of Indian Railways','History'],
-  ['मानसून और बारिश का विज्ञान','The science of monsoon','Science'],
-  ['दुनिया के अनसुलझे रहस्य','Unsolved mysteries of the world','Mystery']
+ const b=$('#discover'),out=$('#ideas'),note=$('#ideas-status'),pick=$('#auto-pick-trend');
+ const trends=[
+  {title:'तेज़ बहती नदी में पुल का खंभा कैसे टिकता है?',english:'How bridge pillars are built in deep, fast-flowing water',category:'Curiosity explainer',style:'explainer',fit:96,views:'12.5M',vph:'449K/hr',engagement:'2.9%',duration:'2:26',source:'FACT RADAR',id:'4X1UDjaGlM0',reason:'A strong question, a surprising engineering method and a visual explanation. Best fit for original, research-backed footage.'},
+  {title:'एक पुरानी तस्वीर के पीछे छिपा दरवाज़ा कैसे मिला?',english:'The hidden door discovered behind an old picture',category:'Mystery · Reveal · Twist',style:'mystery',fit:88,views:'3.7M',vph:'168K/hr',engagement:'0.5%',duration:'1:07',source:'उस्ताद',id:'tBct8TaVqCE',reason:'A simple visual mystery with a sequence of reveals. Rebuild the story with licensed visuals, not the original clip.'},
+  {title:'लकड़ी का खिलौना हाथों से कैसे बनाया जाता है?',english:'How a wooden toy is made by hand',category:'Real process',style:'process',fit:84,views:'4.0M',vph:'181K/hr',engagement:'0.6%',duration:'0:31',source:'PEPSIFACT',id:'NL72h-40qoc',reason:'A compact transformation/process format that can be recreated with genuine workshop footage.'}
  ];
- b.disabled=true;b.textContent='Ideas ready';
- out.innerHTML=suggestions.map((item,i)=>{
-  const title=$('#language').value==='hi'?item[0]:item[1];
-  return '<button class="idea-card" data-topic="'+esc(title)+'"><b>0'+(i+1)+' · '+esc(item[2])+'</b><strong>'+esc(title)+'</strong><small>Ready-to-use topic idea</small></button>';
- }).join('');
- out.querySelectorAll('[data-topic]').forEach(el=>el.onclick=()=>{
-  topic.value=el.dataset.topic;setMode('own');status.textContent='Topic selected. Tap Research this topic.';topic.focus();
- });
- note.textContent='These starter ideas are built into Creator Studio. No topic API or internet request is needed.';
+ b.disabled=true;b.textContent='Research loaded';
+ out.innerHTML=trends.map((item,i)=>'<article class="trend-card"><div class="trend-card-top"><b>0'+(i+1)+' · '+esc(item.category)+'</b><span>Fit '+item.fit+'/100</span></div><strong>'+esc(item.title)+'</strong><p>'+esc(item.reason)+'</p><div class="trend-metrics"><span>'+item.views+' views</span><span>'+item.vph+'</span><span>'+item.engagement+' engagement</span><span>'+item.duration+'</span></div><small>vidIQ example: '+esc(item.source)+' · <a href="https://www.youtube.com/shorts/'+item.id+'" target="_blank" rel="noopener">Watch reference ↗</a></small><button type="button" class="trend-use" data-trend-index="'+i+'">Use this original idea →</button></article>').join('');
+ out.querySelectorAll('[data-trend-index]').forEach(el=>el.onclick=()=>selectTrend(Number(el.dataset.trendIndex),trends));
+ pick.classList.remove('hidden');pick.onclick=()=>selectTrend(0,trends);
+ note.textContent='Loaded 3 research-backed formats from a vidIQ Hindi Shorts sample. The first is the strongest production fit, not simply the highest raw view count.';
  b.disabled=false;
+}
+function selectTrend(index,trends){
+ const item=trends[index];if(!item)return;
+ topic.value=$('#language').value==='hi'?item.title:item.english;
+ setMode('own');
+ const format=$('#auto-format');if(format)format.value=item.style;
+ status.textContent='Selected: '+item.category+'. The idea is adapted from performance signals; the original creator’s footage will not be reused.';
+ topic.focus();
+ window.scrollTo({top:0,behavior:'smooth'});
 }
 $('#discover').onclick=discover
 function makeScenes(t,lang){const a=sources[0]?.extract||'',b=sources[1]?.extract||'';if(lang==='hi')return [{title:'एक सवाल',text:'क्या आप जानते हैं '+t+' के पीछे की सबसे दिलचस्प बात क्या है?'},{title:'असल कहानी',text:short(a,135)},{title:'दूसरा पहलू',text:short(b||a.slice(150),135)},{title:'यह क्यों जरूरी है?',text:'इस जानकारी से हमें क्या समझ आता है? आइए इसे अपने आसपास की दुनिया से जोड़कर देखें।'},{title:'आपकी बारी',text:'आपका इस बारे में क्या विचार है? अपनी राय कमेंट में बताइए।'}];if(lang==='hinglish')return [{title:'A quick question',text:t+' ke baare mein ek interesting baat jaante hain?'},{title:'The real story',text:short(a,135)},{title:'Another angle',text:short(b||a.slice(150),135)},{title:'Why it matters',text:'Iska real life mein kya matlab hai? Is angle ko samajhna zaroori hai.'},{title:'Your take',text:'Aapka kya opinion hai? Comments mein batao.'}];return [{title:'The hook',text:'What is the most interesting thing to understand about '+t+'?'},{title:'The facts',text:short(a,135)},{title:'A second angle',text:short(b||a.slice(150),135)},{title:'Why it matters',text:'What does this mean in everyday life, and why should we care?'},{title:'Your take',text:'What do you think? Share your view in the comments.'}] }
