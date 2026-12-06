@@ -43,6 +43,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
+      # GitHub's artifact metadata can lag behind a successful upload.
+      # Wait briefly, then retry the deployment once if the API returns zero artifacts.
+      - name: Wait for Pages artifact metadata
+        run: sleep 15
       - name: Publish website
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Retry Pages deployment
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
