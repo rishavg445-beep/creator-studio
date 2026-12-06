@@ -106,10 +106,11 @@ def news_search(topic: str, lang: str) -> list[dict[str, str]]:
         return []
 
 
-def commons_search(query: str, limit: int = 8) -> list[dict[str, Any]]:
+def commons_search(query: str, limit: int = 8, media_type: str = "image") -> list[dict[str, Any]]:
+    file_filter = "filetype:video" if media_type == "video" else "filetype:bitmap"
     params = {
         "action": "query", "generator": "search",
-        "gsrsearch": f'filetype:bitmap {query}',
+        "gsrsearch": f'{file_filter} {query}',
         "gsrnamespace": 6, "gsrlimit": limit,
         "prop": "imageinfo", "iiprop": "url|extmetadata|size",
         "iiurlwidth": 1800, "format": "json", "utf8": 1,
@@ -120,12 +121,16 @@ def commons_search(query: str, limit: int = 8) -> list[dict[str, Any]]:
     for page in pages.values():
         info = (page.get("imageinfo") or [{}])[0]
         meta = info.get("extmetadata", {})
-        url = info.get("thumburl") or info.get("url")
+        original_url = info.get("url")
+        extension = Path(requests.utils.urlparse(original_url or "").path).suffix.lower()
+        is_video = extension in (".mp4", ".webm", ".ogv", ".ogg", ".mov")
+        url = original_url if is_video else (info.get("thumburl") or original_url)
         if not url:
             continue
         output.append({
             "title": page.get("title", "").replace("File:", ""),
             "url": url,
+            "media_type": "video" if is_video else "image",
             "source_url": info.get("descriptionurl", ""),
             "license": (meta.get("LicenseShortName") or {}).get("value", "Check source"),
             "artist": re.sub("<[^>]+>", "", (meta.get("Artist") or {}).get("value", ""))[:240],
@@ -216,8 +221,10 @@ def make_project(request: CreateRequest, job_id: str) -> dict[str, Any]:
         query = scene["visual_query"]
         candidates = []
         try:
-            candidates = commons_search(query, 10)
-            candidates += commons_search(request.topic + " " + str(index + 1), 6)
+            candidates = commons_search(query, 8, "video")
+            candidates += commons_search(query, 8, "image")
+            candidates += commons_search(request.topic + " " + str(index + 1), 5, "video")
+            candidates += commons_search(request.topic + " " + str(index + 1), 5, "image")
         except Exception:
             pass
         unique = next((item for item in candidates if item["url"] not in used), None)
@@ -302,19 +309,21 @@ def render_project(project_id: str, job_id: str) -> None:
     if len(valid) < 3:
         raise RuntimeError("Fewer than 3 distinct licensed visuals were found. Try a more specific topic, or add your own images in the next editor stage.")
     job_update(job_id, status="running", stage="Downloading media", progress=5, message="Downloading and checking source assets.")
-    downloaded: list[Path] = []
+    downloaded: list[tuple[Path, str]] = []
     for idx, item in enumerate(valid):
         ext = Path(requests.utils.urlparse(item["url"]).path).suffix.lower()
-        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".ogv", ".ogg", ".mov"):
             ext = ".jpg"
         target = folder / f"visual_{idx+1}{ext}"
         response = requests.get(item["url"], headers={"User-Agent": UA}, timeout=30)
         response.raise_for_status()
-        if len(response.content) < 4000:
+        if len(response.content) < 4000 or len(response.content) > 120 * 1024 * 1024:
             continue
         target.write_bytes(response.content)
+        media_kind = "video" if ext in (".mp4", ".webm", ".ogv", ".ogg", ".mov") else "image"
         item["local_path"] = str(target)
-        downloaded.append(target)
+        item["media_type"] = media_kind
+        downloaded.append((target, media_kind))
         job_update(job_id, progress=5 + int(20 * (idx+1)/len(valid)), message=f"Downloaded {len(downloaded)} visual assets.")
     if len(downloaded) < 3:
         raise RuntimeError("Could not download enough distinct visual assets. Try again or use your own media.")
@@ -329,8 +338,11 @@ def render_project(project_id: str, job_id: str) -> None:
     width, height = (1080, 1920) if project["format"] == "short" else ((1920, 1080) if project["format"] == "youtube" else (1080, 1080))
     scene_seconds = max(5, seconds / len(downloaded))
     cmd = [ffmpeg, "-y"]
-    for image in downloaded:
-        cmd += ["-loop", "1", "-t", str(scene_seconds), "-i", str(image)]
+    for media_path, media_kind in downloaded:
+        if media_kind == "video":
+            cmd += ["-stream_loop", "-1", "-t", str(scene_seconds), "-i", str(media_path)]
+        else:
+            cmd += ["-loop", "1", "-framerate", "25", "-t", str(scene_seconds), "-i", str(media_path)]
     audio_inputs = len(downloaded)
     if voice_ok:
         cmd += ["-i", str(voice_path)]
@@ -338,7 +350,10 @@ def render_project(project_id: str, job_id: str) -> None:
     filters = []
     labels = []
     for i in range(len(downloaded)):
-        filters.append(f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},zoompan=z='min(zoom+0.0008,1.12)':d=125:s={width}x{height}:fps=25,setsar=1,format=yuv420p[v{i}]")
+        if downloaded[i][1] == "video":
+            filters.append(f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},fps=25,setsar=1,format=yuv420p[v{i}]")
+        else:
+            filters.append(f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},zoompan=z='min(zoom+0.0008,1.12)':d=1:s={width}x{height}:fps=25,setsar=1,format=yuv420p[v{i}]")
         labels.append(f"[v{i}]")
     filters.append("".join(labels) + f"concat=n={len(downloaded)}:v=1:a=0[vout]")
     if voice_ok:
