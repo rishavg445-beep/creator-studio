@@ -300,7 +300,7 @@ async function makeOriginalMusic(duration) {
     const swell=.65+.35*Math.sin(time*.19)
     let sample=0
     chord.forEach((frequency,index)=>{sample+=Math.sin(2*Math.PI*frequency*time + index*.18)/(index+1)})
-    data[i]=sample*.025*Math.max(0,fade)*swell
+    data[i]=sample*.075*Math.max(0,fade)*swell
   }
   return makeWav(buffer)
 }
