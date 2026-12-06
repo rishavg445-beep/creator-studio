@@ -40,6 +40,8 @@ function progress(phase, detail, percent) {
   $('#auto-message').textContent = detail
 }
 function fail(message) {
+  $('#step-1')?.classList.remove('hidden')
+  $('#mobile-editor')?.classList.add('hidden')
   $('#auto-make').disabled = false
   $('#auto-message').textContent = 'Could not finish: ' + message
   $('#auto-phase').textContent = 'Needs attention'
@@ -283,7 +285,8 @@ async function makeAutomatically() {
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
     const durations = scenes.map(scene=>duration*Math.max(1,words(scene.narration))/totalWords)
     progress('Composing soundtrack', 'Creating an original ambient music bed locally…', 80)
-    const music = await makeOriginalMusic(duration)
+    let music = null
+    try { music = await makeOriginalMusic(duration) } catch (musicError) { console.warn('Original music bed unavailable:', musicError) }
     await waitForEditor()
     const host = $('#mobile-editor')
     host.classList.remove('hidden')
