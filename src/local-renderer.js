@@ -136,7 +136,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
     const audio = new Audio(clip.url)
     audio.preload = 'auto'
     await waitForMedia(audio)
-    await connectAudio(audio, clip.name.toLowerCase().includes('music') ? 0.22 : 0.95)
+    await connectAudio(audio, clip.name.toLowerCase().includes('music') ? 0.32 : 1.0)
     audio.currentTime = Math.min(clip.trimStart || 0, Math.max(0, audio.duration - 0.05))
     audio.ontimeupdate = () => { if (audio.currentTime >= clip.trimEnd) audio.pause() }
     mediaElements.push(audio)
