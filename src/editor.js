@@ -511,3 +511,101 @@ $('#me-cloud-render').addEventListener('click', async () => {
 
 window.addEventListener('beforeunload', () => { objectUrls.forEach(url => URL.revokeObjectURL(url)); voiceStream?.getTracks().forEach(track => track.stop()) })
 render()
+
+
+// Automatic production bridge: import storyboard, generated narration and music,
+// then render the MP4 without asking the user to arrange the timeline.
+window.addEventListener('creator:auto-render', async event => {
+  const detail = event.detail || {};
+  const scenes = Array.isArray(detail.scenes) ? detail.scenes : [];
+  const visuals = Array.isArray(detail.visuals) ? detail.visuals : [];
+  const audioBlob = detail.audioBlob;
+  const musicBlob = detail.musicBlob;
+  const durations = Array.isArray(detail.durations) ? detail.durations : [];
+  if (!scenes.length || !audioBlob) {
+    window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: 'The storyboard or generated narration is missing.' } }));
+    return;
+  }
+  const button = $('#me-local-render');
+  const statusEl = $('#me-local-status');
+  try {
+    clips = [];
+    selectedId = null;
+    const total = durations.reduce((a, b) => a + b, 0) || 30;
+    scenes.forEach((scene, index) => {
+      const visual = visuals[index];
+      const duration = Math.max(2, durations[index] || total / scenes.length);
+      if (visual?.thumb) {
+        addClip({
+          name: scene.title || 'Scene ' + (index + 1), kind: 'image',
+          duration, trimEnd: duration, url: visual.thumb,
+          caption: scene.caption || scene.narration || scene.text || scene.title,
+          credit: (visual.artist || 'Creator not listed') + ' · ' + (visual.license || 'Check licence'),
+          sourceUrl: visual.page
+        });
+      } else {
+        addClip({
+          name: scene.title || 'Scene ' + (index + 1), kind: 'text',
+          duration, trimEnd: duration,
+          caption: scene.caption || scene.narration || scene.text || scene.title
+        });
+      }
+    });
+    const voiceUrl = URL.createObjectURL(audioBlob);
+    objectUrls.push(voiceUrl);
+    const voiceElement = new Audio(voiceUrl);
+    voiceElement.preload = 'metadata';
+    const voiceDuration = await new Promise(resolve => {
+      let settled = false;
+      const done = value => { if (!settled) { settled = true; resolve(value); } };
+      voiceElement.onloadedmetadata = () => done(Number.isFinite(voiceElement.duration) ? voiceElement.duration : total);
+      voiceElement.onerror = () => done(total);
+      setTimeout(() => done(total), 12000);
+    });
+    addClip({
+      name: 'AI voiceover', kind: 'audio', duration: voiceDuration,
+      trimEnd: voiceDuration, url: voiceUrl,
+      file: new File([audioBlob], 'creator-studio-voiceover.wav', { type: audioBlob.type || 'audio/wav' }),
+      fileName: 'creator-studio-voiceover.wav', mimeType: audioBlob.type || 'audio/wav', size: audioBlob.size
+    });
+    if (musicBlob) {
+      const musicUrl = URL.createObjectURL(musicBlob);
+      objectUrls.push(musicUrl);
+      const musicDuration = await new Promise(resolve => {
+        const audio = new Audio(musicUrl);
+        let settled = false;
+        const done = value => { if (!settled) { settled = true; resolve(value); } };
+        audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? audio.duration : total);
+        audio.onerror = () => done(total);
+        setTimeout(() => done(total), 5000);
+      });
+      addClip({
+        name: 'Generated music bed', kind: 'audio', duration: musicDuration,
+        trimEnd: musicDuration, url: musicUrl,
+        file: new File([musicBlob], 'creator-studio-original-ambient.wav', { type: musicBlob.type || 'audio/wav' }),
+        fileName: 'creator-studio-original-ambient.wav', mimeType: musicBlob.type || 'audio/wav', size: musicBlob.size
+      });
+    }
+    render();
+    host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    button.disabled = true;
+    statusEl.textContent = 'Assembling your finished video on this phone…';
+    let audioContext = null;
+    try {
+      audioContext = new AudioContext();
+      await audioContext.resume();
+      const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
+        statusEl.textContent = 'Creating MP4 · ' + percent + '% · ' + (name || 'Finalising');
+      });
+      window.dispatchEvent(new CustomEvent('creator:auto-result', { detail: { blob, scenes, visuals } }));
+      statusEl.textContent = 'Your finished MP4 is ready. Preview it above and download it.';
+    } finally {
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {});
+      button.disabled = false;
+    }
+  } catch (error) {
+    window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: error.message || 'Automatic rendering failed.' } }));
+    if (button) button.disabled = false;
+    if (statusEl) statusEl.textContent = 'Automatic export failed: ' + (error.message || 'Unknown error');
+  }
+});
