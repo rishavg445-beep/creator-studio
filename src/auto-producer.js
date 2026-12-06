@@ -5,6 +5,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 let localEngine = null
 let ttsEngine = null
 let activeObjectUrl = null
+let activeRenderAudioContext = null
 
 // Persistent project storage (IndexedDB survives refreshes and browser restarts).
 const PROJECT_DB = 'creator-studio-projects';
@@ -490,6 +491,16 @@ async function makeAutomatically() {
   }
   button.disabled = true
   $('#auto-result').hidden = true
+  // Unlock Web Audio directly inside the user's tap; Android may block a new
+  // AudioContext created minutes later after research and model downloads.
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (AudioContextClass) {
+      if (activeRenderAudioContext && activeRenderAudioContext.state !== 'closed') await activeRenderAudioContext.close().catch(()=>{})
+      activeRenderAudioContext = new AudioContextClass()
+      await activeRenderAudioContext.resume()
+    }
+  } catch (audioUnlockError) { console.warn('Audio unlock will be retried during export:', audioUnlockError) }
   const format = $('#auto-format')?.value || 'auto'
   const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language && savedProject.format === format ? savedProject : null
   try {
@@ -510,11 +521,12 @@ async function makeAutomatically() {
     const visuals = Array.isArray(cached?.visuals) ? [...cached.visuals] : []
     while (visuals.length < scenes.length) visuals.push(null)
     const usedVisuals = new Set(visuals.filter(Boolean).map(item => item.original || item.thumb))
+    const visualErrors = []
     let videoCount = visuals.filter(item => item?.type === 'video').length
     for (let i=0;i<scenes.length;i++) {
       if (visuals[i]?.thumb) continue
       const allowVideo = videoCount < 3 && [1,2,4,5].includes(i)
-      const visual = await searchSceneMedia(scenes[i], sources.find(source => source.englishTitle)?.englishTitle || topic, language, usedVisuals, allowVideo).catch(error=>{ console.warn('Scene media search failed:', error); return null })
+      const visual = await searchSceneMedia(scenes[i], sources.find(source => source.englishTitle)?.englishTitle || topic, language, usedVisuals, allowVideo).catch(error=>{ console.warn('Scene media search failed:', error); visualErrors.push(error.message || String(error)); return null })
       visuals[i] = visual
       if (visual?.type === 'video') videoCount++
       const matched = visuals.filter(Boolean).length
@@ -524,7 +536,7 @@ async function makeAutomatically() {
       await sleep(250)
     }
     const distinctVisualCount = new Set(visuals.filter(Boolean).map(item => item.original || item.thumb)).size
-    if (distinctVisualCount < 5) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. I stopped instead of making another one-image slideshow. Try a topic with more visible real-world scenes.')
+    if (distinctVisualCount < 5) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. Wikimedia Commons and Openverse did not return enough usable matches for these scene searches.' + (visualErrors.length ? ' Last media error: ' + visualErrors[0] : ' Try a more specific topic with clear English subject names.'))
     progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
     const narration = scenes.map(scene=>scene.narration).join('\n\n')
     const voice = cached?.audioBlob ? { blob:cached.audioBlob, duration:cached.voiceDuration || Math.max(12,words(narration)*0.43) } : await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
@@ -569,6 +581,8 @@ async function makeAutomatically() {
       }
     }))
   } catch (error) {
+    if (activeRenderAudioContext && activeRenderAudioContext.state !== 'closed') await activeRenderAudioContext.close().catch(()=>{})
+    activeRenderAudioContext = null
     await writeProject({ stage:'interrupted', lastError:error.message || 'Something went wrong during production.' })
     fail(error.message || 'Something went wrong during production.')
     $('#mobile-editor')?.classList.remove('hidden')
