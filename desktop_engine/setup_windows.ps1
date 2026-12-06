@@ -36,5 +36,7 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
   Read-Host "Press Enter to close"
   exit 1
 }
+$server = Start-Process -FilePath (Join-Path $PSScriptRoot ".venv\Scripts\python.exe") -ArgumentList "server.py" -WorkingDirectory $PSScriptRoot -PassThru -NoNewWindow
+Start-Sleep -Seconds 3
 Start-Process "http://127.0.0.1:8765"
-& .\.venv\Scripts\python.exe server.py
+Wait-Process -Id $server.Id
