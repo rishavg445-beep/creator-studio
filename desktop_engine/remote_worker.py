@@ -44,13 +44,18 @@ def run_task(task: dict) -> dict:
         if not job_id:
             return created
         final = wait_local(job_id)
+        if final.get("status") == "failed":
+            raise RuntimeError(final.get("error") or final.get("message") or "Local research job failed.")
         return {"local_job": final, "project_id": final.get("project_id"),
                 "project": engine_request("GET", f"/api/projects/{final['project_id']}")
                 if final.get("project_id") else None}
     if kind == "render_project":
         started = engine_request("POST", "/api/render", json={"project_id": payload["project_id"]})
         job_id = started.get("job_id")
-        return wait_local(job_id) if job_id else started
+        final = wait_local(job_id) if job_id else started
+        if final.get("status") == "failed":
+            raise RuntimeError(final.get("error") or final.get("message") or "Local render job failed.")
+        return final
     raise ValueError(f"Unsupported task kind: {kind}")
 
 
