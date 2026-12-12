@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import asynccontextmanager
 import secrets
 import sqlite3
 import time
@@ -18,7 +19,16 @@ DB_PATH = Path(os.environ.get("CREATOR_CLOUD_DB", str(ROOT / "queue.sqlite3")))
 TOKEN = os.environ.get("CREATOR_MCP_TOKEN", "")
 AGENT_ID = os.environ.get("CREATOR_AGENT_ID", "desktop-worker")
 mcp = FastMCP("Creator Studio Remote Video Studio")
-app = FastAPI(title="Creator Studio Remote MCP", version="0.1.0")
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    # Mounted FastMCP apps need the parent ASGI application's lifespan to start sessions.
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Creator Studio Remote MCP", version="0.1.0", lifespan=lifespan)
 
 
 def db() -> sqlite3.Connection:
