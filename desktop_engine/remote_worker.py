@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
 import traceback
@@ -24,6 +25,26 @@ def engine_request(method: str, path: str, **kwargs: Any) -> dict:
     response = requests.request(method, ENGINE_URL + path, timeout=kwargs.pop("timeout", 90), **kwargs)
     response.raise_for_status()
     return response.json()
+
+
+def ensure_engine() -> None:
+    try:
+        if requests.get(ENGINE_URL + "/api/health", timeout=2).ok:
+            return
+    except requests.RequestException:
+        pass
+    log = open(ROOT / "engine.log", "a", encoding="utf-8")
+    subprocess.Popen([sys.executable, str(ROOT / "server.py")], cwd=str(ROOT),
+                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    for _ in range(30):
+        time.sleep(1)
+        try:
+            if requests.get(ENGINE_URL + "/api/health", timeout=2).ok:
+                return
+        except requests.RequestException:
+            pass
+    raise RuntimeError("Could not start the local video engine. Check desktop_engine/engine.log.")
 
 
 def wait_local(job_id: str, timeout: int = 1800) -> dict:
@@ -62,6 +83,7 @@ def run_task(task: dict) -> dict:
 def main() -> None:
     if not CLOUD_URL.startswith("https://") or not TOKEN:
         raise SystemExit("Set CREATOR_REMOTE_MCP_URL (https://...) and CREATOR_MCP_TOKEN first.")
+    ensure_engine()
     print("Creator Studio remote worker is running. Keep this window open while you want renders to run.")
     while True:
         try:
