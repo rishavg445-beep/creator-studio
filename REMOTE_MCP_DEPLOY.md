@@ -35,7 +35,7 @@ Choose **API key** authentication and **Authorization: Bearer**. Paste the gener
 2. Open PowerShell in the `desktop_engine` folder.
 3. Run `./start_remote_worker.ps1`.
 4. Paste the Render service base URL (without `/mcp`) and the secret token when asked.
-5. Keep this PowerShell window open. The worker checks the cloud queue every few seconds and runs research/render jobs on your computer.
+5. Keep this PowerShell window open. It starts the local engine automatically, checks the cloud queue every few seconds and runs research/render jobs on your computer.
 
 For the first local MCP connection, keep using `install_claude_mcp.ps1`. Both local and remote MCP entries can coexist in Claude; on Claude Free, the account may allow only one custom remote connector, but the local stdio entry is separate.
 
