@@ -27,7 +27,6 @@ if (-not $config.PSObject.Properties["mcpServers"]) {
 $serverConfig = [pscustomobject]@{
   command = $Python
   args = @((Join-Path $EngineDir "mcp_server.py"))
-  cwd = $EngineDir
   env = @{ PYTHONUNBUFFERED = "1" }
 }
 if ($config.mcpServers.PSObject.Properties["creator-studio"]) {
