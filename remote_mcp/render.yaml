@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: creator-studio-remote-mcp
+    runtime: python
+    plan: free
+    rootDir: remote_mcp
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: CREATOR_MCP_TOKEN
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: 3.12.8
