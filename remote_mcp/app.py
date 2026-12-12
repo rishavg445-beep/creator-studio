@@ -29,6 +29,9 @@ def db() -> sqlite3.Connection:
       status TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL,
       result TEXT, error TEXT, worker TEXT
     )""")
+    con.execute("""CREATE TABLE IF NOT EXISTS workers (
+      id TEXT PRIMARY KEY, last_seen REAL NOT NULL
+    )""")
     return con
 
 
@@ -65,10 +68,10 @@ def read_task(task_id: str) -> dict[str, Any]:
 def creator_studio_status() -> dict:
     """Check the remote MCP service and whether a desktop rendering worker has checked in recently."""
     with db() as con:
-        latest = con.execute("SELECT updated FROM tasks WHERE worker IS NOT NULL ORDER BY updated DESC LIMIT 1").fetchone()
+        latest = con.execute("SELECT MAX(last_seen) AS seen FROM workers").fetchone()
         queued = con.execute("SELECT COUNT(*) AS n FROM tasks WHERE status='queued'").fetchone()["n"]
         active = con.execute("SELECT COUNT(*) AS n FROM tasks WHERE status='running'").fetchone()["n"]
-    last = latest["updated"] if latest else None
+    last = latest["seen"] if latest else None
     return {"service": "online", "worker_last_seen": last,
             "worker_recent": bool(last and time.time() - last < 120),
             "queued_tasks": queued, "running_tasks": active,
@@ -129,6 +132,8 @@ def claim_task(x_agent_id: str = Header(default=AGENT_ID)):
     now = time.time()
     with db() as con:
         con.execute("BEGIN IMMEDIATE")
+        con.execute("INSERT INTO workers(id,last_seen) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen",
+                    (x_agent_id, now))
         row = con.execute("SELECT * FROM tasks WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
         if not row:
             con.commit()
@@ -141,12 +146,8 @@ def claim_task(x_agent_id: str = Header(default=AGENT_ID)):
 
 
 @app.post("/agent/result/{task_id}")
-def finish_task(task_id: str, request: Request):
+async def finish_task(task_id: str, request: Request):
     # The worker sends a small JSON result; no media files are uploaded to the free cloud service.
-    return _save_result(task_id, request)
-
-
-async def _save_result(task_id: str, request: Request):
     body = await request.json()
     now = time.time()
     status = body.get("status", "completed")
