@@ -6,6 +6,8 @@ let localEngine = null
 let ttsEngine = null
 let activeObjectUrl = null
 let activeRenderAudioContext = null
+let productionAbortController = null
+let screenWakeLock = null
 
 // Persistent project storage (IndexedDB survives refreshes and browser restarts).
 const PROJECT_DB = 'creator-studio-projects';
@@ -74,6 +76,7 @@ panel.innerHTML = `
     <option value="story">True story · Turning point</option>
   </select>
   <button id="auto-make" class="auto-primary">Make my video →</button>
+  <button id="auto-stop" class="auto-stop" type="button" hidden>■ Stop safely</button>
   <button id="auto-open-editor" class="auto-discard" type="button">Open the editor · use my own photos, videos or audio</button>
   <button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
@@ -90,7 +93,7 @@ const style = document.createElement('style')
 style.textContent = `
 .auto-producer{margin:18px 0;padding:18px;border:1px solid #4a3570;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#382052 0%,#171321 48%,#101019 100%);color:#f8f5ff;box-shadow:0 14px 38px #0005}
 .auto-producer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.auto-eyebrow{font-size:9px;letter-spacing:.16em;font-weight:900;color:#c29aff}.auto-producer h2{font-size:20px;letter-spacing:-.04em;margin:6px 0}.auto-producer-top p{font-size:11px;line-height:1.5;color:#c2bacd;margin:0}.auto-pill{white-space:nowrap;border:1px solid #7554a0;background:#2b2040;color:#decaff;border-radius:30px;padding:6px 9px;font-size:9px;font-weight:800}
-.auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-input-block{margin-top:14px}.auto-input-block textarea{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font:inherit;font-size:12px;line-height:1.5;resize:vertical}.auto-input-block textarea::placeholder{color:#92869f}#auto-open-editor{border-color:#76539c;color:#e4d5f7}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
+.auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-stop{width:100%;margin-top:9px;padding:14px;border:1px solid #ff7777;border-radius:13px;background:rgba(180,20,20,.18);color:#fff;font-weight:800}.auto-stop[hidden]{display:none}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-input-block{margin-top:14px}.auto-input-block textarea{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font:inherit;font-size:12px;line-height:1.5;resize:vertical}.auto-input-block textarea::placeholder{color:#92869f}#auto-open-editor{border-color:#76539c;color:#e4d5f7}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
 .auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
 `
 style.textContent += `
@@ -160,6 +163,28 @@ function fail(message) {
   $('#auto-make').disabled = false
   $('#auto-message').textContent = 'Could not finish: ' + message
   $('#auto-phase').textContent = 'Needs attention'
+}
+function throwIfProductionStopped() {
+  if (productionAbortController?.signal.aborted) {
+    const error = new Error('Stopped by you. Completed research and media checkpoints have been kept.');
+    error.name = 'AbortError';
+    throw error;
+  }
+}
+async function releaseWakeLock() {
+  try { await screenWakeLock?.release(); } catch {}
+  screenWakeLock = null;
+}
+async function requestWakeLock() {
+  try { if ('wakeLock' in navigator) screenWakeLock = await navigator.wakeLock.request('screen'); }
+  catch (error) { console.info('Screen wake lock unavailable:', error); }
+}
+function stopProduction() {
+  if (!productionAbortController) return;
+  productionAbortController.abort();
+  $('#auto-stop').textContent = 'Stopping safely…';
+  $('#auto-stop').disabled = true;
+  $('#auto-message').textContent = 'Stop requested. The current operation will stop at its next safe checkpoint.';
 }
 function clean(value='') {
   return String(value).replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
@@ -482,7 +507,7 @@ async function makeVoice(text, language, onProgress) {
     ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
       dtype: device === 'webgpu' ? 'fp32' : 'q8',
       device,
-      progress_callback: report => onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100)
+      progress_callback: report => { throwIfProductionStopped(); onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100) }
     })
   }
   const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
@@ -506,6 +531,7 @@ async function makeVoice(text, language, onProgress) {
   }
   onProgress('Generating natural neural narration…', 8)
   const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
+  throwIfProductionStopped()
   if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
   return { blob:generated.toBlob(), duration:Number(generated.duration) || Math.max(12,words(text)*0.43) }
 }
@@ -548,6 +574,13 @@ window.addEventListener('creator:auto-result', event => {
 window.addEventListener('creator:auto-error', event => fail(event.detail?.message || 'Automatic rendering failed.'))
 
 async function makeAutomatically() {
+  if (productionAbortController) return;
+  productionAbortController = new AbortController();
+  const runSignal = productionAbortController.signal;
+  $('#auto-stop').hidden = false;
+  $('#auto-stop').disabled = false;
+  $('#auto-stop').textContent = '■ Stop safely';
+  await requestWakeLock();
   const button = $('#auto-make')
   const topicField = $('#topic')
   const inputMode = 'topic'
@@ -608,6 +641,7 @@ async function makeAutomatically() {
     const visualErrors = []
     let videoCount = visuals.filter(item => item?.type === 'video').length
     for (let i=0;i<scenes.length;i++) {
+      throwIfProductionStopped()
       if (visuals[i]?.thumb) continue
       const allowVideo = videoCount < 3 && [1,2,4,5].includes(i)
       const visual = await searchSceneMedia(scenes[i], sources.find(source => source.englishTitle)?.englishTitle || topic, language, usedVisuals, allowVideo).catch(error=>{ console.warn('Scene media search failed:', error); visualErrors.push(error.message || String(error)); return null })
@@ -624,7 +658,10 @@ async function makeAutomatically() {
     if (distinctVisualCount < requiredVisuals) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. Wikimedia Commons and Openverse did not return enough usable matches for these scene searches.' + (visualErrors.length ? ' Last media error: ' + visualErrors[0] : ' Try a more specific topic with clear English subject names.'))
     progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
     const narration = scenes.map(scene=>scene.narration).join('\n\n')
+    throwIfProductionStopped()
     const voice = cached?.audioBlob ? { blob:cached.audioBlob, duration:cached.voiceDuration || Math.max(12,words(narration)*0.43) } : await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
+    throwIfProductionStopped()
+    if (!(voice.blob instanceof Blob) || voice.blob.size < 1000) throw new Error('Narration generation returned an empty audio file. No silent video will be exported.')
     await writeProject({ audioBlob:voice.blob, voiceDuration:voice.duration, stage:'voice-ready' })
     const audioUrl = URL.createObjectURL(voice.blob)
     const audioDuration = await new Promise(resolve=>{
@@ -656,22 +693,35 @@ async function makeAutomatically() {
       el.classList.toggle('is-done',!active)
     })
     progress('Rendering your MP4', 'The video is now being assembled on your phone. Keep this tab open…', 84)
-    window.dispatchEvent(new CustomEvent('creator:auto-render', {
-      detail:{
-        scenes:scenes.map(scene=>({...scene,text:scene.narration})),
-        visuals,
-        audioBlob:voice.blob,
-        musicBlob:music,
-        durations:projectDurations,
-        audioContext:activeRenderAudioContext
-      }
-    }))
+    await new Promise((resolve, reject) => {
+      window.dispatchEvent(new CustomEvent('creator:auto-render', {
+        detail:{
+          scenes:scenes.map(scene=>({...scene,text:scene.narration})),
+          visuals,
+          audioBlob:voice.blob,
+          musicBlob:music,
+          durations:projectDurations,
+          audioContext:activeRenderAudioContext,
+          signal:runSignal,
+          resolve,
+          reject
+        }
+      }))
+    })
   } catch (error) {
     if (activeRenderAudioContext && activeRenderAudioContext.state !== 'closed') await activeRenderAudioContext.close().catch(()=>{})
     activeRenderAudioContext = null
-    await writeProject({ stage:'interrupted', lastError:error.message || 'Something went wrong during production.' })
-    fail(error.message || 'Something went wrong during production.')
+    await writeProject({ stage:runSignal.aborted ? 'stopped' : 'interrupted', lastError:error.message || 'Something went wrong during production.' })
+    if (error.name === 'AbortError' || runSignal.aborted) {
+      $('#auto-message').textContent = 'Stopped safely. Saved checkpoints are available; tap Make my video to retry.';
+      $('#auto-phase').textContent = 'Stopped';
+    } else fail(error.message || 'Something went wrong during production.')
     $('#mobile-editor')?.classList.remove('hidden')
+  } finally {
+    productionAbortController = null;
+    $('#auto-stop').hidden = true;
+    $('#auto-stop').disabled = false;
+    await releaseWakeLock();
   }
 }
 
@@ -688,6 +738,7 @@ $('#auto-open-editor')?.addEventListener('click', () => {
   editor.scrollIntoView({behavior:'smooth',block:'start'})
 })
 $('#auto-make')?.addEventListener('click', makeAutomatically)
+$('#auto-stop')?.addEventListener('click', stopProduction)
 
 
 // Restore the last project automatically after a refresh.
