@@ -126,9 +126,14 @@ function makeScriptStory(script, topic) {
     current.push(unit); count += unitWords;
   }
   if (current.length) chunks.push(current.join(' '));
-  const balanced = chunks.length > 8
+  let balanced = chunks.length > 8
     ? Array.from({length:8}, (_,i) => chunks.slice(Math.floor(i*chunks.length/8), Math.floor((i+1)*chunks.length/8)).join(' '))
     : chunks;
+  if (balanced.length < 3) {
+    const tokens = cleanScript.split(/\s+/);
+    const perScene = Math.ceil(tokens.length / 3);
+    balanced = [0,1,2].map(index => tokens.slice(index*perScene, (index+1)*perScene).join(' ')).filter(Boolean);
+  }
   const scenes = balanced.filter(Boolean).map((narration,index) => {
     const shortCaption = narration.replace(/[.!?।]+$/,'').split(/\s+/).slice(0,7).join(' ');
     return {
@@ -610,7 +615,8 @@ async function makeAutomatically() {
       await sleep(250)
     }
     const distinctVisualCount = new Set(visuals.filter(Boolean).map(item => item.original || item.thumb)).size
-    if (distinctVisualCount < 5) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. Wikimedia Commons and Openverse did not return enough usable matches for these scene searches.' + (visualErrors.length ? ' Last media error: ' + visualErrors[0] : ' Try a more specific topic with clear English subject names.'))
+    const requiredVisuals = scriptMode ? Math.min(3, scenes.length) : 5;
+    if (distinctVisualCount < requiredVisuals) throw new Error('Only ' + distinctVisualCount + ' distinct visuals were found. Wikimedia Commons and Openverse did not return enough usable matches for these scene searches.' + (visualErrors.length ? ' Last media error: ' + visualErrors[0] : ' Try a more specific topic with clear English subject names.'))
     progress('Creating voiceover', 'Loading the free Kokoro neural voice model…', 64)
     const narration = scenes.map(scene=>scene.narration).join('\n\n')
     const voice = cached?.audioBlob ? { blob:cached.audioBlob, duration:cached.voiceDuration || Math.max(12,words(narration)*0.43) } : await makeVoice(narration, language, (detail,percent)=>progress('Preparing neural voice',detail,64+Math.min(100,percent)*0.12))
