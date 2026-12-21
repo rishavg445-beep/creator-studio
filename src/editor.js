@@ -630,7 +630,6 @@ window.addEventListener('creator:auto-render', async event => {
     } finally {
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {});
       button.disabled = false;
-      stopButton.hidden = true;
     }
   } catch (error) {
     detail.reject?.(error);
