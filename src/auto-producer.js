@@ -11,7 +11,7 @@ let activeRenderAudioContext = null
 const PROJECT_DB = 'creator-studio-projects';
 const PROJECT_KEY = 'current-auto-project';
 let savedProject = null;
-const PRODUCTION_VERSION = 5;
+const PRODUCTION_VERSION = 6;
 function openProjectDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(PROJECT_DB, 1);
@@ -108,15 +108,22 @@ function makeScriptStory(script, topic) {
   const cleanScript = String(script || '').replace(/\r/g, '').trim();
   if (words(cleanScript) < 35) throw new Error('Your script is very short. Please provide at least 35 words so there is enough narration for a complete video.');
   const sentences = cleanScript.split(/(?<=[.!?।])\s+|\n+/).map(part => part.trim()).filter(Boolean);
+  const units = sentences.flatMap(sentence => {
+    const tokens = sentence.split(/\s+/);
+    if (tokens.length <= 20) return [sentence];
+    const pieces = [];
+    for (let i=0;i<tokens.length;i+=18) pieces.push(tokens.slice(i,i+18).join(' '));
+    return pieces;
+  });
   const chunks = [];
   let current = [];
   let count = 0;
-  for (const sentence of sentences) {
-    const sentenceWords = words(sentence);
-    if (current.length && count + sentenceWords > 22 && chunks.length < 7) {
+  for (const unit of units) {
+    const unitWords = words(unit);
+    if (current.length && count + unitWords > 22 && chunks.length < 7) {
       chunks.push(current.join(' ')); current = []; count = 0;
     }
-    current.push(sentence); count += sentenceWords;
+    current.push(unit); count += unitWords;
   }
   if (current.length) chunks.push(current.join(' '));
   const balanced = chunks.length > 8
@@ -618,7 +625,7 @@ async function makeAutomatically() {
     })
     URL.revokeObjectURL(audioUrl)
     const duration = Math.max(15,audioDuration || voice.duration)
-    if (duration < 32) throw new Error('The narration came out too short (' + Math.round(duration) + 's). Choose a richer topic or a different story style; Creator Studio will not pad it with a frozen slideshow.')
+    if (duration < (scriptMode ? 8 : 32)) throw new Error('The narration came out too short (' + Math.round(duration) + 's). ' + (scriptMode ? 'Add a little more narration to make a complete video.' : 'Choose a richer topic or a different story style; Creator Studio will not pad it with a frozen slideshow.'))
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
     // Do not stretch a short narration with silent stills: scene lengths follow
     // the real voice track, with a small minimum for readable visual beats.
@@ -684,6 +691,11 @@ $('#auto-make')?.addEventListener('click', makeAutomatically)
     if (topicField && savedProject.topic) topicField.value = savedProject.topic;
     if ($('#language') && savedProject.language) $('#language').value = savedProject.language;
     if ($('#auto-format') && savedProject.format) $('#auto-format').value = savedProject.format;
+    if ($('#auto-input-mode') && savedProject.inputMode) {
+      $('#auto-input-mode').value = savedProject.inputMode;
+      $('#auto-script-wrap').hidden = savedProject.inputMode !== 'script';
+    }
+    if ($('#auto-script') && savedProject.script) $('#auto-script').value = savedProject.script;
     $('#auto-discard').hidden = false;
     if (savedProject.outputBlob) {
       showFinished(savedProject.outputBlob);
