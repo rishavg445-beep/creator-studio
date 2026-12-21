@@ -57,6 +57,7 @@ host.innerHTML = `
   <div class="me-local-panel">
     <div><b>Free local MP4 export</b><small>Render your timeline on this phone. No API key or upload required. Best for short videos.</small></div>
     <button id="me-local-render" type="button">Render MP4 on this phone</button>
+    <button id="me-local-stop" type="button" class="me-danger" hidden>■ Stop rendering</button>
     <p id="me-local-status" role="status">Requires a modern browser with WebCodecs. Keep this tab open while rendering.</p>
     <a id="me-local-download" class="me-local-download" hidden>Download MP4</a>
   </div>
@@ -328,6 +329,9 @@ $('#me-local-render').addEventListener('click', async () => {
   if (!clips.some(clip => ['video', 'image', 'text'].includes(clip.kind))) { status.textContent = 'Add a video, photo or text card first.'; return }
   if (!('AudioContext' in window)) { status.textContent = 'This browser does not support local audio export.'; return }
   button.disabled = true
+  stopButton.hidden = false
+  const localAbort = new AbortController()
+  stopButton.onclick = () => { localAbort.abort(); stopButton.textContent = 'Stopping…'; stopButton.disabled = true; }
   download.hidden = true
   let audioContext = null
   try {
@@ -335,7 +339,7 @@ $('#me-local-render').addEventListener('click', async () => {
     await audioContext.resume()
     const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
       status.textContent = 'Rendering ' + percent + '% · ' + (name || '')
-    })
+    }, localAbort.signal)
     const url = URL.createObjectURL(blob)
     objectUrls.push(url)
     download.href = url
@@ -344,10 +348,13 @@ $('#me-local-render').addEventListener('click', async () => {
     download.hidden = false
     status.textContent = 'MP4 ready. The video was rendered locally on your phone; no media was uploaded.'
   } catch (error) {
-    status.textContent = 'Local export failed: ' + (error.message || 'Unknown error') + ' You can try the optional cloud MP4 export.'
+    status.textContent = error.name === 'AbortError' ? 'Stopped. The partial MP4 was discarded.' : 'Local export failed: ' + (error.message || 'Unknown error')
     if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {})
   } finally {
     button.disabled = false
+    stopButton.hidden = true
+    stopButton.disabled = false
+    stopButton.textContent = '■ Stop rendering'
   }
 })
 
@@ -521,6 +528,7 @@ window.addEventListener('creator:auto-render', async event => {
   const visuals = Array.isArray(detail.visuals) ? detail.visuals : [];
   const audioBlob = detail.audioBlob;
   const musicBlob = detail.musicBlob;
+  const signal = detail.signal || null;
   const durations = Array.isArray(detail.durations) ? detail.durations : [];
   if (!scenes.length || !audioBlob) {
     window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: 'The storyboard or generated narration is missing.' } }));
@@ -611,7 +619,7 @@ window.addEventListener('creator:auto-render', async event => {
       if (audioContext.state !== 'running') throw new Error('Android blocked audio capture. Tap Make my video automatically again and keep this tab active until export starts.');
       const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
         statusEl.textContent = 'Creating MP4 · ' + percent + '% · ' + (name || 'Finalising');
-      });
+      }, signal);
       window.dispatchEvent(new CustomEvent('creator:auto-result', { detail: { blob, scenes, visuals } }));
       statusEl.textContent = 'Your finished MP4 is ready. Preview it above and download it.';
     } finally {
@@ -619,8 +627,8 @@ window.addEventListener('creator:auto-render', async event => {
       button.disabled = false;
     }
   } catch (error) {
-    window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: error.message || 'Automatic rendering failed.' } }));
+    if (error.name !== 'AbortError') window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: error.message || 'Automatic rendering failed.' } }));
     if (button) button.disabled = false;
-    if (statusEl) statusEl.textContent = 'Automatic export failed: ' + (error.message || 'Unknown error');
+    if (statusEl) statusEl.textContent = error.name === 'AbortError' ? 'Rendering stopped. No incomplete MP4 was saved.' : 'Automatic export failed: ' + (error.message || 'Unknown error');
   }
 });
