@@ -322,6 +322,12 @@ ${evidence}`
   return story
 }
 
+function allowedMediaLicense(value) {
+  const license = clean(value).trim();
+  if (!license || /-NC\b|-ND\b|non.?commercial|no.?derivatives|all rights reserved|fair use|non-free/i.test(license)) return false;
+  return /^(?:CC0\b|PDM\b|Public domain\b|Public Domain Mark\b|CC BY(?:-SA)?(?:\s|$))/i.test(license);
+}
+
 async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()) {
   // Commons is queried with English article titles even when narration is Hindi.
   // Its search index is substantially stronger for English file descriptions.
@@ -344,7 +350,7 @@ async function searchSceneVisual(scene, topic, language, usedVisuals = new Set()
         const info = page.imageinfo?.[0], meta = info?.extmetadata || {}
         if (!info?.thumburl || !info?.descriptionurl) return null
         const license = clean(meta.LicenseShortName?.value || '')
-        if (!license || /fair use|non-free|all rights reserved/i.test(license)) return null
+        if (!allowedMediaLicense(license)) return null
         return {
           type:'image', title:page.title?.replace(/^File:/,'') || 'Wikimedia image',
           thumb:info.thumburl, original:info.url, page:info.descriptionurl,
