@@ -507,7 +507,7 @@ async function makeVoice(text, language, onProgress) {
     ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
       dtype: device === 'webgpu' ? 'fp32' : 'q8',
       device,
-      progress_callback: report => onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100)
+      progress_callback: report => { throwIfProductionStopped(); onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100) }
     })
   }
   const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
@@ -531,6 +531,7 @@ async function makeVoice(text, language, onProgress) {
   }
   onProgress('Generating natural neural narration…', 8)
   const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
+  throwIfProductionStopped()
   if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
   return { blob:generated.toBlob(), duration:Number(generated.duration) || Math.max(12,words(text)*0.43) }
 }
@@ -640,6 +641,7 @@ async function makeAutomatically() {
     const visualErrors = []
     let videoCount = visuals.filter(item => item?.type === 'video').length
     for (let i=0;i<scenes.length;i++) {
+      throwIfProductionStopped()
       if (visuals[i]?.thumb) continue
       const allowVideo = videoCount < 3 && [1,2,4,5].includes(i)
       const visual = await searchSceneMedia(scenes[i], sources.find(source => source.englishTitle)?.englishTitle || topic, language, usedVisuals, allowVideo).catch(error=>{ console.warn('Scene media search failed:', error); visualErrors.push(error.message || String(error)); return null })
