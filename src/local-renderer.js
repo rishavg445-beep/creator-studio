@@ -7,7 +7,10 @@ import {
   Quality
 } from 'mediabunny'
 
-const FPS = 30
+const FPS = 20
+function checkStopped(signal) {
+  if (signal?.aborted) { const error = new Error('Rendering stopped. The partial MP4 was discarded safely.'); error.name = 'AbortError'; throw error; }
+}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
@@ -92,7 +95,8 @@ function waitForMedia(element, eventName = 'loadedmetadata') {
   })
 }
 
-export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProgress = () => {}) {
+export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProgress = () => {}, signal = null) {
+  checkStopped(signal)
   if (!('VideoEncoder' in window) || !('AudioEncoder' in window)) {
     throw new Error('This browser does not support hardware video encoding. Try the cloud MP4 option or Chrome on Android.')
   }
@@ -101,8 +105,9 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   if (!visualClips.length) throw new Error('Add at least one video, photo or text card.')
   const totalDuration = visualClips.reduce((sum, clip) => sum + Math.max(.25, clip.trimEnd - clip.trimStart), 0)
   if (totalDuration > 60) throw new Error('For phone performance, local MP4 export is limited to 60 seconds. Shorten this project or use cloud rendering.')
-  const width = aspectRatio === '16:9' ? 1280 : 720
-  const height = aspectRatio === '16:9' ? 720 : aspectRatio === '1:1' ? 720 : 1280
+  // Conservative phone profile: 540p vertical/landscape, 20 fps.
+  const width = aspectRatio === '16:9' ? 960 : 540
+  const height = aspectRatio === '16:9' ? 540 : aspectRatio === '1:1' ? 540 : 960
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -134,6 +139,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   }
 
   for (const clip of audioClips) {
+    checkStopped(signal)
     if (!clip.file) throw new Error('Re-upload "' + clip.name + '" before exporting; its source file is missing.')
     const audio = new Audio(clip.url)
     audio.preload = 'auto'
@@ -147,6 +153,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
 
   const prepared = []
   for (const clip of visualClips) {
+    checkStopped(signal)
     const duration = Math.max(.25, clip.trimEnd - clip.trimStart)
     if (clip.kind === 'image') {
       if (!clip.url) throw new Error('Re-upload "' + clip.name + '" before exporting.')
@@ -181,6 +188,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
   let timelineTime = 0
   try {
     for (const item of prepared) {
+      checkStopped(signal)
       const { clip, duration, media } = item
       if (clip.kind === 'video') {
         const start = Math.min(clip.trimStart || 0, Math.max(0, media.duration - 0.05))
@@ -193,6 +201,7 @@ export async function renderTimelineMp4(clips, aspectRatio, audioContext, onProg
       }
       const frameCount = Math.max(1, Math.ceil(duration * FPS))
       for (let frame = 0; frame < frameCount; frame++) {
+        checkStopped(signal)
         const progress = frame / frameCount
         ctx.fillStyle = '#08070d'
         ctx.fillRect(0, 0, width, height)
