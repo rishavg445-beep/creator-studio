@@ -75,6 +75,7 @@ const app = document.querySelector('#app')
 const footer = app?.querySelector('footer')
 if (footer) footer.before(host)
 else app?.append(host)
+host.hidden = true
 
 const $ = (selector) => host.querySelector(selector)
 let clips = []
@@ -324,6 +325,7 @@ window.addEventListener('creator:load-storyboard', event => {
 
 $('#me-local-render').addEventListener('click', async () => {
   const button = $('#me-local-render')
+  const stopButton = $('#me-local-stop')
   const status = $('#me-local-status')
   const download = $('#me-local-download')
   if (!clips.some(clip => ['video', 'image', 'text'].includes(clip.kind))) { status.textContent = 'Add a video, photo or text card first.'; return }
@@ -531,7 +533,9 @@ window.addEventListener('creator:auto-render', async event => {
   const signal = detail.signal || null;
   const durations = Array.isArray(detail.durations) ? detail.durations : [];
   if (!scenes.length || !audioBlob) {
-    window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: 'The storyboard or generated narration is missing.' } }));
+    const error = new Error('The storyboard or generated narration is missing. No silent video was exported.');
+    detail.reject?.(error);
+    window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: error.message } }));
     return;
   }
   const button = $('#me-local-render');
@@ -626,6 +630,7 @@ window.addEventListener('creator:auto-render', async event => {
     } finally {
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {});
       button.disabled = false;
+      stopButton.hidden = true;
     }
   } catch (error) {
     detail.reject?.(error);
