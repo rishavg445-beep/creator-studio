@@ -64,18 +64,7 @@ panel.innerHTML = `
     <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
     <span class="auto-pill">No paid API</span>
   </div>
-  <div class="auto-input-block">
-    <label class="auto-format-label" for="auto-input-mode">START WITH</label>
-    <select id="auto-input-mode" class="auto-format">
-      <option value="topic">A topic — research and write the story for me</option>
-      <option value="script">My script — build the video around my words</option>
-    </select>
-    <div id="auto-script-wrap" hidden>
-      <label class="auto-format-label" for="auto-script">PASTE YOUR COMPLETE SCRIPT</label>
-      <textarea id="auto-script" rows="6" placeholder="Paste your narration or video script here…"></textarea>
-      <p class="auto-small">Creator Studio will divide it into scenes, find matching open-licensed visuals, generate the voiceover and compose the video.</p>
-    </div>
-  </div>
+  <div class="auto-input-block"><p class="auto-small">Using the topic entered above.</p><select id="auto-input-mode" hidden><option value="topic" selected>Topic</option></select><textarea id="auto-script" hidden></textarea></div>
   <label class="auto-format-label" for="auto-format">SHORTS STORY STYLE</label>
   <select id="auto-format" class="auto-format">
     <option value="auto">Auto-pick the strongest story angle</option>
@@ -84,7 +73,7 @@ panel.innerHTML = `
     <option value="process">Real process · Step by step</option>
     <option value="story">True story · Turning point</option>
   </select>
-  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button>
+  <button id="auto-make" class="auto-primary">Make my video →</button>
   <button id="auto-open-editor" class="auto-discard" type="button">Open the editor · use my own photos, videos or audio</button>
   <button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
@@ -93,7 +82,9 @@ panel.innerHTML = `
   <p id="auto-message" class="auto-message" role="status">Choose a topic above, then let Creator Studio produce it.</p>
 `
 const researchButton = $('#research')
-if (researchButton) researchButton.insertAdjacentElement('afterend', panel)
+if (researchButton) researchButton.hidden = true
+const controls = $('#format')?.closest('.controls')
+if (controls) controls.insertAdjacentElement('afterend', panel)
 
 const style = document.createElement('style')
 style.textContent = `
@@ -102,6 +93,14 @@ style.textContent = `
 .auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-input-block{margin-top:14px}.auto-input-block textarea{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font:inherit;font-size:12px;line-height:1.5;resize:vertical}.auto-input-block textarea::placeholder{color:#92869f}#auto-open-editor{border-color:#76539c;color:#e4d5f7}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
 .auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
 `
+style.textContent += `
+/* Liquid glass monochrome autopilot */
+.auto-producer{margin:8px 0 0;padding:0;border:0;border-radius:0;background:transparent;color:#fff;box-shadow:none}
+.auto-producer-top{display:block}.auto-eyebrow,.auto-pill{display:none}.auto-producer h2{font-size:18px;color:#fff;margin:0 0 5px}.auto-producer-top p{font-size:11px;color:#aaa}
+.auto-input-block{margin-top:8px}.auto-input-block .auto-small{display:none}.auto-format-label{color:#bdbdbd;font-size:9px;margin:12px 0 6px}.auto-format{padding:12px;background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:14px}
+.auto-primary{margin-top:14px;padding:16px;border:1px solid rgba(255,255,255,.65);border-radius:14px;background:#fff;color:#090909;box-shadow:none;font-size:13px}.auto-primary:active{background:#ddd}
+.auto-discard{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#eee;border-radius:12px}.auto-small,.auto-message{color:#aaa}.auto-progress{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:14px}.auto-progress-head span{color:#fff}.auto-track{background:rgba(255,255,255,.15)}.auto-track i{background:#fff}.auto-result{border-color:rgba(255,255,255,.16)}.auto-result-head span{color:#fff;border-color:rgba(255,255,255,.3)}.auto-download{background:#fff;color:#090909;border-radius:12px}
+`;
 document.head.append(style)
 
 function makeScriptStory(script, topic) {
@@ -551,9 +550,9 @@ window.addEventListener('creator:auto-error', event => fail(event.detail?.messag
 async function makeAutomatically() {
   const button = $('#auto-make')
   const topicField = $('#topic')
-  const inputMode = $('#auto-input-mode')?.value || 'topic'
-  const providedScript = $('#auto-script')?.value.trim() || ''
-  const scriptMode = inputMode === 'script'
+  const inputMode = 'topic'
+  const providedScript = ''
+  const scriptMode = false
   const topic = scriptMode
     ? (topicField?.value.trim() || providedScript.split(/[.!?।\n]/)[0]?.trim().slice(0,120) || 'My video script')
     : topicField?.value.trim()
@@ -676,9 +675,6 @@ async function makeAutomatically() {
   }
 }
 
-$('#auto-input-mode')?.addEventListener('change', event => {
-  $('#auto-script-wrap').hidden = event.target.value !== 'script'
-})
 $('#auto-open-editor')?.addEventListener('click', () => {
   const editor = $('#mobile-editor')
   if (!editor) { $('#auto-message').textContent = 'The editor is still loading. Refresh this page and try again.'; return }
@@ -703,11 +699,6 @@ $('#auto-make')?.addEventListener('click', makeAutomatically)
     if (topicField && savedProject.topic) topicField.value = savedProject.topic;
     if ($('#language') && savedProject.language) $('#language').value = savedProject.language;
     if ($('#auto-format') && savedProject.format) $('#auto-format').value = savedProject.format;
-    if ($('#auto-input-mode') && savedProject.inputMode) {
-      $('#auto-input-mode').value = savedProject.inputMode;
-      $('#auto-script-wrap').hidden = savedProject.inputMode !== 'script';
-    }
-    if ($('#auto-script') && savedProject.script) $('#auto-script').value = savedProject.script;
     $('#auto-discard').hidden = false;
     if (savedProject.outputBlob) {
       showFinished(savedProject.outputBlob);
@@ -727,6 +718,6 @@ $('#auto-discard')?.addEventListener('click', async () => {
   $('#auto-result').hidden = true;
   $('#auto-progress').hidden = true;
   $('#auto-discard').hidden = true;
-  $('#auto-make').textContent = '✦ Make my video automatically';
+  $('#auto-make').textContent = 'Make my video →';
   $('#auto-message').textContent = 'Saved project cleared. Choose a topic to start again.';
 });
