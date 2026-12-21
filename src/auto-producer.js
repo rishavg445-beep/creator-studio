@@ -693,17 +693,21 @@ async function makeAutomatically() {
       el.classList.toggle('is-done',!active)
     })
     progress('Rendering your MP4', 'The video is now being assembled on your phone. Keep this tab open…', 84)
-    window.dispatchEvent(new CustomEvent('creator:auto-render', {
-      detail:{
-        scenes:scenes.map(scene=>({...scene,text:scene.narration})),
-        visuals,
-        audioBlob:voice.blob,
-        musicBlob:music,
-        durations:projectDurations,
-        audioContext:activeRenderAudioContext,
-        signal:runSignal
-      }
-    }))
+    await new Promise((resolve, reject) => {
+      window.dispatchEvent(new CustomEvent('creator:auto-render', {
+        detail:{
+          scenes:scenes.map(scene=>({...scene,text:scene.narration})),
+          visuals,
+          audioBlob:voice.blob,
+          musicBlob:music,
+          durations:projectDurations,
+          audioContext:activeRenderAudioContext,
+          signal:runSignal,
+          resolve,
+          reject
+        }
+      }))
+    })
   } catch (error) {
     if (activeRenderAudioContext && activeRenderAudioContext.state !== 'closed') await activeRenderAudioContext.close().catch(()=>{})
     activeRenderAudioContext = null
