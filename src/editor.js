@@ -621,12 +621,14 @@ window.addEventListener('creator:auto-render', async event => {
         statusEl.textContent = 'Creating MP4 · ' + percent + '% · ' + (name || 'Finalising');
       }, signal);
       window.dispatchEvent(new CustomEvent('creator:auto-result', { detail: { blob, scenes, visuals } }));
+      detail.resolve?.(blob);
       statusEl.textContent = 'Your finished MP4 is ready. Preview it above and download it.';
     } finally {
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {});
       button.disabled = false;
     }
   } catch (error) {
+    detail.reject?.(error);
     if (error.name !== 'AbortError') window.dispatchEvent(new CustomEvent('creator:auto-error', { detail: { message: error.message || 'Automatic rendering failed.' } }));
     if (button) button.disabled = false;
     if (statusEl) statusEl.textContent = error.name === 'AbortError' ? 'Rendering stopped. No incomplete MP4 was saved.' : 'Automatic export failed: ' + (error.message || 'Unknown error');
