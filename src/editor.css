@@ -26,3 +26,6 @@
  .me-clip{scroll-snap-align:start}
  .me-trim-grid{gap:7px}
 }
+
+/* Keep the manual editor out of the automatic home screen until explicitly opened. */
+#mobile-editor[hidden]{display:none!important}

@@ -716,7 +716,6 @@ async function makeAutomatically() {
       $('#auto-message').textContent = 'Stopped safely. Saved checkpoints are available; tap Make my video to retry.';
       $('#auto-phase').textContent = 'Stopped';
     } else fail(error.message || 'Something went wrong during production.')
-    $('#mobile-editor')?.classList.remove('hidden')
   } finally {
     productionAbortController = null;
     $('#auto-stop').hidden = true;
@@ -728,6 +727,7 @@ async function makeAutomatically() {
 $('#auto-open-editor')?.addEventListener('click', () => {
   const editor = $('#mobile-editor')
   if (!editor) { $('#auto-message').textContent = 'The editor is still loading. Refresh this page and try again.'; return }
+  editor.hidden = false
   editor.classList.remove('hidden')
   document.querySelectorAll('.workflow-panel').forEach(item => item.classList.toggle('hidden', item !== editor))
   document.querySelectorAll('[data-step-nav]').forEach(item => {
