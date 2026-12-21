@@ -64,18 +64,7 @@ panel.innerHTML = `
     <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
     <span class="auto-pill">No paid API</span>
   </div>
-  <div class="auto-input-block">
-    <label class="auto-format-label" for="auto-input-mode">START WITH</label>
-    <select id="auto-input-mode" class="auto-format">
-      <option value="topic">A topic — research and write the story for me</option>
-      <option value="script">My script — build the video around my words</option>
-    </select>
-    <div id="auto-script-wrap" hidden>
-      <label class="auto-format-label" for="auto-script">PASTE YOUR COMPLETE SCRIPT</label>
-      <textarea id="auto-script" rows="6" placeholder="Paste your narration or video script here…"></textarea>
-      <p class="auto-small">Creator Studio will divide it into scenes, find matching open-licensed visuals, generate the voiceover and compose the video.</p>
-    </div>
-  </div>
+  <div class="auto-input-block"><p class="auto-small">Using the topic entered above.</p><select id="auto-input-mode" hidden><option value="topic" selected>Topic</option></select><textarea id="auto-script" hidden></textarea></div>
   <label class="auto-format-label" for="auto-format">SHORTS STORY STYLE</label>
   <select id="auto-format" class="auto-format">
     <option value="auto">Auto-pick the strongest story angle</option>
@@ -84,7 +73,7 @@ panel.innerHTML = `
     <option value="process">Real process · Step by step</option>
     <option value="story">True story · Turning point</option>
   </select>
-  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button>
+  <button id="auto-make" class="auto-primary">Make my video →</button>
   <button id="auto-open-editor" class="auto-discard" type="button">Open the editor · use my own photos, videos or audio</button>
   <button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
@@ -93,7 +82,9 @@ panel.innerHTML = `
   <p id="auto-message" class="auto-message" role="status">Choose a topic above, then let Creator Studio produce it.</p>
 `
 const researchButton = $('#research')
-if (researchButton) researchButton.insertAdjacentElement('afterend', panel)
+if (researchButton) researchButton.hidden = true
+const controls = $('#format')?.closest('.controls')
+if (controls) controls.insertAdjacentElement('afterend', panel)
 
 const style = document.createElement('style')
 style.textContent = `
@@ -551,9 +542,9 @@ window.addEventListener('creator:auto-error', event => fail(event.detail?.messag
 async function makeAutomatically() {
   const button = $('#auto-make')
   const topicField = $('#topic')
-  const inputMode = $('#auto-input-mode')?.value || 'topic'
-  const providedScript = $('#auto-script')?.value.trim() || ''
-  const scriptMode = inputMode === 'script'
+  const inputMode = 'topic'
+  const providedScript = ''
+  const scriptMode = false
   const topic = scriptMode
     ? (topicField?.value.trim() || providedScript.split(/[.!?।\n]/)[0]?.trim().slice(0,120) || 'My video script')
     : topicField?.value.trim()
@@ -676,9 +667,6 @@ async function makeAutomatically() {
   }
 }
 
-$('#auto-input-mode')?.addEventListener('change', event => {
-  $('#auto-script-wrap').hidden = event.target.value !== 'script'
-})
 $('#auto-open-editor')?.addEventListener('click', () => {
   const editor = $('#mobile-editor')
   if (!editor) { $('#auto-message').textContent = 'The editor is still loading. Refresh this page and try again.'; return }
@@ -703,11 +691,6 @@ $('#auto-make')?.addEventListener('click', makeAutomatically)
     if (topicField && savedProject.topic) topicField.value = savedProject.topic;
     if ($('#language') && savedProject.language) $('#language').value = savedProject.language;
     if ($('#auto-format') && savedProject.format) $('#auto-format').value = savedProject.format;
-    if ($('#auto-input-mode') && savedProject.inputMode) {
-      $('#auto-input-mode').value = savedProject.inputMode;
-      $('#auto-script-wrap').hidden = savedProject.inputMode !== 'script';
-    }
-    if ($('#auto-script') && savedProject.script) $('#auto-script').value = savedProject.script;
     $('#auto-discard').hidden = false;
     if (savedProject.outputBlob) {
       showFinished(savedProject.outputBlob);
@@ -727,6 +710,6 @@ $('#auto-discard')?.addEventListener('click', async () => {
   $('#auto-result').hidden = true;
   $('#auto-progress').hidden = true;
   $('#auto-discard').hidden = true;
-  $('#auto-make').textContent = '✦ Make my video automatically';
+  $('#auto-make').textContent = 'Make my video →';
   $('#auto-message').textContent = 'Saved project cleared. Choose a topic to start again.';
 });
