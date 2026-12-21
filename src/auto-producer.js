@@ -64,6 +64,18 @@ panel.innerHTML = `
     <div><span class="auto-eyebrow">AUTOPILOT · NEW</span><h2>Make the complete video</h2><p>Research, story, real visuals, neural voice, captions and MP4 — automatically.</p></div>
     <span class="auto-pill">No paid API</span>
   </div>
+  <div class="auto-input-block">
+    <label class="auto-format-label" for="auto-input-mode">START WITH</label>
+    <select id="auto-input-mode" class="auto-format">
+      <option value="topic">A topic — research and write the story for me</option>
+      <option value="script">My script — build the video around my words</option>
+    </select>
+    <div id="auto-script-wrap" hidden>
+      <label class="auto-format-label" for="auto-script">PASTE YOUR COMPLETE SCRIPT</label>
+      <textarea id="auto-script" rows="6" placeholder="Paste your narration or video script here…"></textarea>
+      <p class="auto-small">Creator Studio will divide it into scenes, find matching open-licensed visuals, generate the voiceover and compose the video.</p>
+    </div>
+  </div>
   <label class="auto-format-label" for="auto-format">SHORTS STORY STYLE</label>
   <select id="auto-format" class="auto-format">
     <option value="auto">Auto-pick the strongest story angle</option>
@@ -72,7 +84,9 @@ panel.innerHTML = `
     <option value="process">Real process · Step by step</option>
     <option value="story">True story · Turning point</option>
   </select>
-  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button><button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
+  <button id="auto-make" class="auto-primary">✦ Make my video automatically</button>
+  <button id="auto-open-editor" class="auto-discard" type="button">Open the editor · use my own photos, videos or audio</button>
+  <button id="auto-discard" class="auto-discard" type="button" hidden>Start a new project</button>
   <p class="auto-small">First run downloads free AI models to this browser (hundreds of MB, potentially over 1 GB). Progress and finished videos are saved on this device, so you can refresh and resume.</p>
   <div id="auto-progress" class="auto-progress" hidden><div class="auto-progress-head"><b id="auto-phase">Preparing</b><span id="auto-percent">0%</span></div><div class="auto-track"><i id="auto-bar"></i></div><p id="auto-detail" aria-live="polite"></p></div>
   <div id="auto-result" class="auto-result" hidden><div class="auto-result-head"><b>Your finished video</b><span>MP4</span></div><video id="auto-video" controls playsinline></video><a id="auto-download" class="auto-download" download="creator-studio-video.mp4">Download finished video ↓</a></div>
@@ -85,10 +99,41 @@ const style = document.createElement('style')
 style.textContent = `
 .auto-producer{margin:18px 0;padding:18px;border:1px solid #4a3570;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#382052 0%,#171321 48%,#101019 100%);color:#f8f5ff;box-shadow:0 14px 38px #0005}
 .auto-producer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.auto-eyebrow{font-size:9px;letter-spacing:.16em;font-weight:900;color:#c29aff}.auto-producer h2{font-size:20px;letter-spacing:-.04em;margin:6px 0}.auto-producer-top p{font-size:11px;line-height:1.5;color:#c2bacd;margin:0}.auto-pill{white-space:nowrap;border:1px solid #7554a0;background:#2b2040;color:#decaff;border-radius:30px;padding:6px 9px;font-size:9px;font-weight:800}
-.auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
+.auto-format-label{display:block;margin:15px 0 6px;color:#cbb5e7;font-size:10px;font-weight:850;letter-spacing:.12em}.auto-format{width:100%;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font-size:12px}.auto-primary{width:100%;margin-top:10px;padding:15px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#9c65f4,#6d48d6);color:white;font-weight:850;font-size:13px;box-shadow:0 8px 22px #8155d544}.auto-primary:disabled{opacity:.55}.auto-discard{width:100%;margin-top:8px;padding:10px;border:1px solid #59496b;border-radius:9px;background:#211a2b;color:#ddd1ee;font-size:11px}.auto-input-block{margin-top:14px}.auto-input-block textarea{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border:1px solid #59496b;border-radius:10px;background:#211a2b;color:#f8f5ff;font:inherit;font-size:12px;line-height:1.5;resize:vertical}.auto-input-block textarea::placeholder{color:#92869f}#auto-open-editor{border-color:#76539c;color:#e4d5f7}.auto-small{font-size:10px;line-height:1.5;color:#a69bb5;margin:9px 1px 0}
 .auto-progress{margin-top:15px;padding:12px;background:#0d0c14;border:1px solid #393044;border-radius:11px}.auto-progress-head{display:flex;justify-content:space-between;font-size:11px}.auto-progress-head span{color:#c8a7ff}.auto-track{height:6px;border-radius:9px;background:#30283b;overflow:hidden;margin-top:9px}.auto-track i{display:block;width:0;height:100%;background:linear-gradient(90deg,#9361e8,#d3aaff);transition:width .25s}.auto-progress p,.auto-message{font-size:10px;line-height:1.5;color:#bcb2c9;margin:8px 0 0}.auto-result{margin-top:15px;padding-top:14px;border-top:1px solid #473653}.auto-result-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:9px}.auto-result-head span{font-size:9px;color:#d5baff;border:1px solid #705292;padding:4px 7px;border-radius:20px}.auto-result video{width:100%;max-height:520px;background:#050509;border-radius:10px}.auto-download{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:9px;background:#f2eaff;color:#382054;text-decoration:none;font-size:12px;font-weight:850}
 `
 document.head.append(style)
+
+function makeScriptStory(script, topic) {
+  const cleanScript = String(script || '').replace(/\r/g, '').trim();
+  if (words(cleanScript) < 35) throw new Error('Your script is very short. Please provide at least 35 words so there is enough narration for a complete video.');
+  const sentences = cleanScript.split(/(?<=[.!?।])\s+|\n+/).map(part => part.trim()).filter(Boolean);
+  const chunks = [];
+  let current = [];
+  let count = 0;
+  for (const sentence of sentences) {
+    const sentenceWords = words(sentence);
+    if (current.length && count + sentenceWords > 22 && chunks.length < 7) {
+      chunks.push(current.join(' ')); current = []; count = 0;
+    }
+    current.push(sentence); count += sentenceWords;
+  }
+  if (current.length) chunks.push(current.join(' '));
+  const balanced = chunks.length > 8
+    ? Array.from({length:8}, (_,i) => chunks.slice(Math.floor(i*chunks.length/8), Math.floor((i+1)*chunks.length/8)).join(' '))
+    : chunks;
+  const scenes = balanced.filter(Boolean).map((narration,index) => {
+    const shortCaption = narration.replace(/[.!?।]+$/,'').split(/\s+/).slice(0,7).join(' ');
+    return {
+      title: 'Scene ' + (index+1),
+      narration,
+      caption: shortCaption,
+      visual_query: (topic + ' ' + narration.split(/\s+/).slice(0,12).join(' ')).slice(0,180)
+    };
+  });
+  if (scenes.length < 3) throw new Error('I could not divide this script into enough visual scenes. Add a few more sentences or paragraph breaks.');
+  return { title:String(topic || 'My video script').slice(0,90), format:'script', scenes };
+}
 
 function progress(phase, detail, percent) {
   $('#auto-progress').hidden = false
@@ -488,10 +533,19 @@ window.addEventListener('creator:auto-error', event => fail(event.detail?.messag
 async function makeAutomatically() {
   const button = $('#auto-make')
   const topicField = $('#topic')
-  const topic = topicField?.value.trim()
+  const inputMode = $('#auto-input-mode')?.value || 'topic'
+  const providedScript = $('#auto-script')?.value.trim() || ''
+  const scriptMode = inputMode === 'script'
+  const topic = scriptMode
+    ? (topicField?.value.trim() || providedScript.split(/[.!?।\n]/)[0]?.trim().slice(0,120) || 'My video script')
+    : topicField?.value.trim()
   const language = $('#language')?.value || 'hi'
-  if (!topic) {
-    fail('First choose a suggested topic or switch to “I have a topic” and enter one.')
+  if (scriptMode && !providedScript) {
+    fail('Paste your narration into the script box first.')
+    return
+  }
+  if (!scriptMode && !topic) {
+    fail('Choose a suggested topic or enter your own topic first.')
     return
   }
   button.disabled = true
@@ -507,20 +561,28 @@ async function makeAutomatically() {
     }
   } catch (audioUnlockError) { console.warn('Audio unlock will be retried during export:', audioUnlockError) }
   const format = $('#auto-format')?.value || 'auto'
-  const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language && savedProject.format === format ? savedProject : null
+  const cached = savedProject && savedProject.productionVersion === PRODUCTION_VERSION && savedProject.topic === topic && savedProject.language === language && savedProject.format === format && savedProject.inputMode === inputMode && (savedProject.script || '') === providedScript ? savedProject : null
   try {
     await writeProject({
-      topic, language, format, stage:'researching', outputBlob:null,
+      topic, language, format, inputMode, script:providedScript, stage:'researching', outputBlob:null,
       ...(!cached ? { sources:null, story:null, visuals:[], audioBlob:null, voiceDuration:null, musicBlob:null, durations:null } : {})
     })
-    progress('Researching', 'Finding public source material and checking the topic…', 4)
-    const sources = cached?.sources || await researchTopic(topic, language)
-    await writeProject({ sources, stage:'researched' })
-    progress('Writing the story', 'Building a hook-first, research-grounded Shorts script…', 12)
-    const story = cached?.story || await writeStory(topic, language, sources, (detail, percent) => {
-      progress('Preparing story', detail, 12 + Math.min(100,percent)*0.32)
-    }, format)
-    await writeProject({ story, stage:'story-written' })
+    let sources = cached?.sources || []
+    let story = cached?.story || null
+    if (scriptMode) {
+      progress('Reading your script', 'Breaking your narration into scenes and visual search prompts…', 8)
+      story = story || makeScriptStory(providedScript, topic)
+      await writeProject({ sources:[], story, stage:'story-written' })
+    } else {
+      progress('Researching', 'Finding public source material and checking the topic…', 4)
+      sources = sources.length ? sources : await researchTopic(topic, language)
+      await writeProject({ sources, stage:'researched' })
+      progress('Writing the story', 'Building a hook-first, research-grounded Shorts script…', 12)
+      story = story || await writeStory(topic, language, sources, (detail, percent) => {
+        progress('Preparing story', detail, 12 + Math.min(100,percent)*0.32)
+      }, format)
+      await writeProject({ story, stage:'story-written' })
+    }
     const scenes = story.scenes
     progress('Finding real visuals', 'Searching for real video clips first, then distinct photographs…', 48)
     const visuals = Array.isArray(cached?.visuals) ? [...cached.visuals] : []
@@ -595,6 +657,21 @@ async function makeAutomatically() {
   }
 }
 
+$('#auto-input-mode')?.addEventListener('change', event => {
+  $('#auto-script-wrap').hidden = event.target.value !== 'script'
+})
+$('#auto-open-editor')?.addEventListener('click', () => {
+  const editor = $('#mobile-editor')
+  if (!editor) { $('#auto-message').textContent = 'The editor is still loading. Refresh this page and try again.'; return }
+  editor.classList.remove('hidden')
+  document.querySelectorAll('.workflow-panel').forEach(item => item.classList.toggle('hidden', item !== editor))
+  document.querySelectorAll('[data-step-nav]').forEach(item => {
+    const active = item.dataset.stepNav === '5'
+    item.classList.toggle('is-active', active)
+    item.classList.toggle('is-done', !active)
+  })
+  editor.scrollIntoView({behavior:'smooth',block:'start'})
+})
 $('#auto-make')?.addEventListener('click', makeAutomatically)
 
 
