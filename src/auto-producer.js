@@ -716,7 +716,6 @@ async function makeAutomatically() {
       $('#auto-message').textContent = 'Stopped safely. Saved checkpoints are available; tap Make my video to retry.';
       $('#auto-phase').textContent = 'Stopped';
     } else fail(error.message || 'Something went wrong during production.')
-    $('#mobile-editor')?.classList.remove('hidden')
   } finally {
     productionAbortController = null;
     $('#auto-stop').hidden = true;
