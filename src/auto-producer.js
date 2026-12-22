@@ -575,29 +575,28 @@ window.addEventListener('creator:auto-error', event => fail(event.detail?.messag
 
 async function makeAutomatically() {
   if (productionAbortController) return;
+
+  // Validate user input before acquiring the production lock or showing Stop.
+  // Early returns after creating the AbortController bypass finally and leave
+  // the studio permanently locked until the page is refreshed.
+  const button = $('#auto-make')
+  const topicField = $('#topic')
+  const inputMode = 'topic'
+  const providedScript = ''
+  const scriptMode = false
+  const topic = topicField?.value.trim()
+  const language = $('#language')?.value || 'hi'
+  if (!topic) {
+    fail('Choose a suggested topic or enter your own topic first.')
+    return
+  }
+
   productionAbortController = new AbortController();
   const runSignal = productionAbortController.signal;
   $('#auto-stop').hidden = false;
   $('#auto-stop').disabled = false;
   $('#auto-stop').textContent = '■ Stop safely';
   await requestWakeLock();
-  const button = $('#auto-make')
-  const topicField = $('#topic')
-  const inputMode = 'topic'
-  const providedScript = ''
-  const scriptMode = false
-  const topic = scriptMode
-    ? (topicField?.value.trim() || providedScript.split(/[.!?।\n]/)[0]?.trim().slice(0,120) || 'My video script')
-    : topicField?.value.trim()
-  const language = $('#language')?.value || 'hi'
-  if (scriptMode && !providedScript) {
-    fail('Paste your narration into the script box first.')
-    return
-  }
-  if (!scriptMode && !topic) {
-    fail('Choose a suggested topic or enter your own topic first.')
-    return
-  }
   button.disabled = true
   $('#auto-result').hidden = true
   // Unlock Web Audio directly inside the user's tap; Android may block a new
