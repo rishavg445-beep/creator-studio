@@ -663,15 +663,49 @@ async function makeAutomatically() {
     if (!(voice.blob instanceof Blob) || voice.blob.size < 1000) throw new Error('Narration generation returned an empty audio file. No silent video will be exported.')
     await writeProject({ audioBlob:voice.blob, voiceDuration:voice.duration, stage:'voice-ready' })
     const audioUrl = URL.createObjectURL(voice.blob)
-    const audioDuration = await new Promise(resolve=>{
-      const audio = new Audio(audioUrl); let done=false
-      const finish=value=>{if(!done){done=true;resolve(value)}}
-      audio.onloadedmetadata=()=>finish(Number.isFinite(audio.duration)?audio.duration:voice.duration)
-      audio.onerror=()=>finish(voice.duration)
-      setTimeout(()=>finish(voice.duration),10000)
-    })
-    URL.revokeObjectURL(audioUrl)
-    const duration = Math.max(15,audioDuration || voice.duration)
+    let audioDuration
+    try {
+      audioDuration = await new Promise((resolve, reject) => {
+        const audio = new Audio()
+        audio.preload = 'metadata'
+        let settled = false
+        const cleanup = () => {
+          clearTimeout(timer)
+          audio.removeEventListener('loadedmetadata', onLoaded)
+          audio.removeEventListener('error', onError)
+          runSignal.removeEventListener('abort', onAbort)
+          audio.removeAttribute('src')
+          audio.load()
+        }
+        const finish = (error, value) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          error ? reject(error) : resolve(value)
+        }
+        const onLoaded = () => {
+          if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+            finish(new Error('The generated narration has invalid audio duration. Please regenerate the voiceover.'))
+            return
+          }
+          finish(null, audio.duration)
+        }
+        const onError = () => finish(new Error('The generated narration file could not be decoded by Chrome. The voiceover checkpoint has been cleared so it can be regenerated.'))
+        const onAbort = () => finish(Object.assign(new Error('Stopped while checking the narration audio.'), { name:'AbortError' }))
+        const timer = setTimeout(() => finish(new Error('Chrome could not verify the generated narration within 15 seconds. The voiceover checkpoint has been cleared; retry when the phone is ready.')), 15000)
+        audio.addEventListener('loadedmetadata', onLoaded, { once:true })
+        audio.addEventListener('error', onError, { once:true })
+        runSignal.addEventListener('abort', onAbort, { once:true })
+        audio.src = audioUrl
+        audio.load()
+      })
+    } catch (audioError) {
+      await writeProject({ audioBlob:null, voiceDuration:null, stage:'story-written' })
+      throw audioError
+    } finally {
+      URL.revokeObjectURL(audioUrl)
+    }
+    const duration = Math.max(15, audioDuration)
     if (duration < (scriptMode ? 8 : 32)) throw new Error('The narration came out too short (' + Math.round(duration) + 's). ' + (scriptMode ? 'Add a little more narration to make a complete video.' : 'Choose a richer topic or a different story style; Creator Studio will not pad it with a frozen slideshow.'))
     const totalWords = scenes.reduce((sum,scene)=>sum+Math.max(1,words(scene.narration)),0)
     // Do not stretch a short narration with silent stills: scene lengths follow
