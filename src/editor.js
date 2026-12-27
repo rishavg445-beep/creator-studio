@@ -577,12 +577,38 @@ window.addEventListener('creator:auto-render', async event => {
     objectUrls.push(voiceUrl);
     const voiceElement = new Audio(voiceUrl);
     voiceElement.preload = 'metadata';
-    const voiceDuration = await new Promise(resolve => {
+    if (!(audioBlob instanceof Blob) || audioBlob.size < 1000) {
+      throw new Error('The generated voiceover is empty or invalid. No MP4 was exported.');
+    }
+    const voiceDuration = await new Promise((resolve, reject) => {
       let settled = false;
-      const done = value => { if (!settled) { settled = true; resolve(value); } };
-      voiceElement.onloadedmetadata = () => done(Number.isFinite(voiceElement.duration) ? voiceElement.duration : total);
-      voiceElement.onerror = () => done(total);
-      setTimeout(() => done(total), 12000);
+      const cleanup = () => {
+        clearTimeout(timer);
+        voiceElement.removeEventListener('loadedmetadata', onLoaded);
+        voiceElement.removeEventListener('error', onError);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        error ? reject(error) : resolve(value);
+      };
+      const onLoaded = () => {
+        if (!Number.isFinite(voiceElement.duration) || voiceElement.duration <= 0) {
+          finish(new Error('Chrome returned an invalid voiceover duration. Please regenerate the narration.'));
+          return;
+        }
+        finish(null, voiceElement.duration);
+      };
+      const onError = () => finish(new Error('Chrome could not decode the voiceover during export preparation. No MP4 was exported.'));
+      const onAbort = () => finish(Object.assign(new Error('Stopped while checking voiceover for export.'), { name:'AbortError' }));
+      const timer = setTimeout(() => finish(new Error('Voiceover verification timed out during export preparation. No MP4 was exported.')), 15000);
+      voiceElement.addEventListener('loadedmetadata', onLoaded, { once:true });
+      voiceElement.addEventListener('error', onError, { once:true });
+      signal?.addEventListener('abort', onAbort, { once:true });
+      if (signal?.aborted) { onAbort(); return; }
+      voiceElement.load();
     });
     addClip({
       name: 'AI voiceover', kind: 'audio', duration: voiceDuration,
