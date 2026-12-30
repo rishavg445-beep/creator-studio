@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm install --onnxruntime-node-install-cuda=skip
       - name: Validate desktop Python engine
-        run: python -m compileall -q desktop_engine
+        run: python -m compileall -q desktop_engine remote_mcp
       - name: Validate desktop browser script
         run: node --check desktop_engine/static/studio.js
       - name: Build website

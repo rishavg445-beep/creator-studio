@@ -70,3 +70,8 @@ There is no universal "unrestricted" mode. The computer still needs enough RAM, 
 **Not enough visuals:** use a narrower topic with visible physical subjects, or wait for the next stage that supports user-supplied media and additional stock libraries.
 
 **Voice missing:** Edge TTS requires internet access. The export will still attempt to render with the generated music and report whether narration was available.
+
+
+## Claude Desktop MCP connection
+
+To connect this local production engine to Claude Desktop, follow [CLAUDE_MCP_SETUP.md](./CLAUDE_MCP_SETUP.md). Run `install_claude_mcp.ps1` from this folder. It installs the MCP SDK, safely backs up and updates Claude Desktop's configuration, and registers the `creator-studio` local MCP server. Claude can then create storyboards, start local MP4 renders, inspect local video files, trim footage and replace a soundtrack. The MCP server starts the local engine automatically when Claude first calls a tool.

@@ -1,0 +1,26 @@
+name: Remote MCP validation
+
+on:
+  push:
+    branches: [feature/claude-mcp-video-studio]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install remote service dependencies
+        run: pip install -r remote_mcp/requirements.txt
+      - name: Compile Python sources
+        run: python -m compileall -q remote_mcp desktop_engine
+      - name: Import remote ASGI application
+        env:
+          CREATOR_MCP_TOKEN: ci-test-token
+        run: |
+          cd remote_mcp
+          python -c "from app import app; print(app.title)"
