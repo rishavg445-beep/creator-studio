@@ -499,41 +499,77 @@ async function makeOriginalMusic(duration) {
 }
 
 async function makeVoice(text, language, onProgress) {
-  if (!ttsEngine) {
-    onProgress('Loading neural voice engine…', 0)
-    const { KokoroTTS } = await import('kokoro-js')
-    // Prefer WASM on Android: it avoids fragile mobile WebGPU driver paths.
-    const device = navigator.gpu && !/Android/i.test(navigator.userAgent || '') ? 'webgpu' : 'wasm'
-    ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-      dtype: device === 'webgpu' ? 'fp32' : 'q8',
-      device,
-      progress_callback: report => { throwIfProductionStopped(); onProgress(report.file || 'Downloading neural voice model…', (report.progress || 0)*100) }
-    })
+  let stageLabel = 'Loading neural voice engine…'
+  let stagePercent = 0
+  let lastStageEventAt = Date.now()
+  let stageTimer = null
+  const reportStage = (detail, percent) => {
+    stageLabel = detail || stageLabel
+    stagePercent = Number.isFinite(Number(percent)) ? Number(percent) : stagePercent
+    lastStageEventAt = Date.now()
+    onProgress(stageLabel, stagePercent)
   }
-  const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
-  const names = Array.isArray(listed) ? listed.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean) : Object.keys(listed)
-  const isHindi = language === 'hi' || language === 'hinglish'
-  let voice
-  if (isHindi) {
-    // kokoro-js 1.2.x ships an English-only validation whitelist even though
-    // the ONNX model repository contains the official Hindi voice embeddings.
-    // Permit the official Hindi voice IDs and let Transformers.js fetch hf_alpha.bin.
-    if (typeof ttsEngine._validate_voice === 'function') {
-      const originalValidate = ttsEngine._validate_voice.bind(ttsEngine)
-      ttsEngine._validate_voice = voiceId => {
-        if (['hf_alpha','hf_beta','hm_omega','hm_psi'].includes(voiceId)) return 'h'
-        return originalValidate(voiceId)
-      }
+  // Kokoro's download callback is silent during some initialization and inference
+  // work. Keep the user informed without inventing percentage progress.
+  stageTimer = setInterval(() => {
+    if (productionAbortController?.signal.aborted) {
+      clearInterval(stageTimer)
+      stageTimer = null
+      return
     }
-    voice = 'hf_alpha'
-  } else {
-    voice = names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart'
+    const idleSeconds = Math.floor((Date.now() - lastStageEventAt) / 1000)
+    if (idleSeconds >= 20) {
+      const reason = idleSeconds >= 60
+        ? 'This may be model initialization, network transfer, or on-device inference. Keep Chrome open; use Stop if the phone becomes hot.'
+        : 'The model has not reported another progress event yet. Keep Chrome open.'
+      onProgress(stageLabel + ' · waiting ' + idleSeconds + 's. ' + reason, stagePercent)
+    }
+  }, 10000)
+
+  try {
+    if (!ttsEngine) {
+      reportStage('Loading neural voice engine…', 0)
+      const { KokoroTTS } = await import('kokoro-js')
+      // Prefer WASM on Android: it avoids fragile mobile WebGPU driver paths.
+      const device = navigator.gpu && !/Android/i.test(navigator.userAgent || '') ? 'webgpu' : 'wasm'
+      ttsEngine = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: device === 'webgpu' ? 'fp32' : 'q8',
+        device,
+        progress_callback: report => {
+          throwIfProductionStopped()
+          reportStage(report.file || 'Downloading neural voice model…', (report.progress || 0)*100)
+        }
+      })
+    }
+    reportStage('Neural voice model ready. Preparing voice…', 8)
+    const listed = ttsEngine.list_voices?.() || ttsEngine.voices || []
+    const names = Array.isArray(listed) ? listed.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean) : Object.keys(listed)
+    const isHindi = language === 'hi' || language === 'hinglish'
+    let voice
+    if (isHindi) {
+      // kokoro-js 1.2.x ships an English-only validation whitelist even though
+      // the ONNX model repository contains the official Hindi voice embeddings.
+      // Permit the official Hindi voice IDs and let Transformers.js fetch hf_alpha.bin.
+      if (typeof ttsEngine._validate_voice === 'function') {
+        const originalValidate = ttsEngine._validate_voice.bind(ttsEngine)
+        ttsEngine._validate_voice = voiceId => {
+          if (['hf_alpha','hf_beta','hm_omega','hm_psi'].includes(voiceId)) return 'h'
+          return originalValidate(voiceId)
+        }
+      }
+      voice = 'hf_alpha'
+    } else {
+      voice = names.includes('af_heart') ? 'af_heart' : names.find(name => name.startsWith('af_')) || 'af_heart'
+    }
+    reportStage('Generating natural neural narration…', 8)
+    const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
+    throwIfProductionStopped()
+    if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
+    reportStage('Neural narration generated. Checking the audio file…', 8)
+    return { blob:generated.toBlob(), duration:Number(generated.duration) || Math.max(12,words(text)*0.43) }
+  } finally {
+    if (stageTimer !== null) clearInterval(stageTimer)
   }
-  onProgress('Generating natural neural narration…', 8)
-  const generated = await ttsEngine.generate(text, { voice, speed:0.96 })
-  throwIfProductionStopped()
-  if (!generated?.toBlob) throw new Error('The neural voice model did not return an audio file.')
-  return { blob:generated.toBlob(), duration:Number(generated.duration) || Math.max(12,words(text)*0.43) }
 }
 
 async function waitForEditor() {
