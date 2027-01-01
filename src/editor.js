@@ -522,6 +522,56 @@ window.addEventListener('beforeunload', () => { objectUrls.forEach(url => URL.re
 render()
 
 
+async function verifyAutomaticMp4(blob, signal) {
+  if (!(blob instanceof Blob) || blob.size < 1024 || blob.type !== 'video/mp4') {
+    throw new Error('The MP4 encoder returned an empty or invalid video file. Nothing was marked complete.');
+  }
+
+  const url = URL.createObjectURL(blob);
+  const video = document.createElement('video');
+  video.preload = 'metadata';
+  let settled = false;
+  try {
+    await new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        video.removeEventListener('loadedmetadata', onLoaded);
+        video.removeEventListener('error', onError);
+        signal?.removeEventListener('abort', onAbort);
+        video.removeAttribute('src');
+        video.load();
+      };
+      const finish = error => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        error ? reject(error) : resolve();
+      };
+      const onLoaded = () => {
+        if (!Number.isFinite(video.duration) || video.duration <= 0 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+          finish(new Error('Chrome opened the MP4 but returned invalid video metadata. The export was not saved as complete.'));
+          return;
+        }
+        finish();
+      };
+      const onError = () => finish(new Error('Chrome could not decode the exported MP4. The incomplete or unsupported file was not marked complete.'));
+      const onAbort = () => finish(Object.assign(new Error('Stopped while verifying the exported MP4.'), { name: 'AbortError' }));
+      const timer = setTimeout(() => finish(new Error('Chrome could not verify the MP4 within 15 seconds. The file was not marked complete; retry with a shorter video.')), 15000);
+      video.addEventListener('loadedmetadata', onLoaded, { once: true });
+      video.addEventListener('error', onError, { once: true });
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) { onAbort(); return; }
+      video.src = url;
+      video.load();
+    });
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 // Automatic production bridge: import storyboard, generated narration and music,
 // then render the MP4 without asking the user to arrange the timeline.
 window.addEventListener('creator:auto-render', async event => {
@@ -650,6 +700,11 @@ window.addEventListener('creator:auto-render', async event => {
       const blob = await renderTimelineMp4(clips, $('#me-format').value, audioContext, (percent, name) => {
         statusEl.textContent = 'Creating MP4 · ' + percent + '% · ' + (name || 'Finalising');
       }, signal);
+
+      // Encoder finalization and a non-empty Blob do not prove that Chrome can
+      // actually open the resulting MP4. Verify its container/metadata before
+      // allowing the producer to save it as a completed project.
+      await verifyAutomaticMp4(blob, signal);
       window.dispatchEvent(new CustomEvent('creator:auto-result', { detail: { blob, scenes, visuals } }));
       detail.resolve?.(blob);
       statusEl.textContent = 'Your finished MP4 is ready. Preview it above and download it.';
