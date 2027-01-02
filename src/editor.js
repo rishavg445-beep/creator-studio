@@ -527,6 +527,27 @@ async function verifyAutomaticMp4(blob, signal) {
     throw new Error('The MP4 encoder returned an empty or invalid video file. Nothing was marked complete.');
   }
 
+  // The HTML video element validates video decoding but does not expose a
+  // dependable audio-track presence check. Use the already-installed,
+  // tree-shakable Mediabunny parser to inspect the MP4 container itself.
+  const { Input, BlobSource, MP4 } = await import('mediabunny');
+  const input = new Input({ formats: [MP4], source: new BlobSource(blob) });
+  try {
+    if (!(await input.canRead())) {
+      throw new Error('The exported file is not a readable MP4 container. Nothing was marked complete.');
+    }
+    const videoTrack = await input.getPrimaryVideoTrack();
+    const audioTrack = await input.getPrimaryAudioTrack();
+    if (!videoTrack) {
+      throw new Error('The exported MP4 contains no video track. Nothing was marked complete.');
+    }
+    if (!audioTrack) {
+      throw new Error('The exported MP4 contains no audio track. Narration was not embedded, so the video was not marked complete.');
+    }
+  } finally {
+    input.dispose();
+  }
+
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.preload = 'metadata';
